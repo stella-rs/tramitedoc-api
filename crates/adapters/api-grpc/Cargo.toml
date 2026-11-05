@@ -1,0 +1,25 @@
+[package]
+name = "api-grpc"
+description = "Inbound: gRPC services of the server (tonic), mounted on the same port as REST"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+api-domain.workspace = true
+api-application.workspace = true
+td-domain.workspace = true
+td-application.workspace = true
+td-proto.workspace = true
+td-grpc.workspace = true
+prost-types.workspace = true
+tonic.workspace = true
+tonic-health.workspace = true
+tonic-reflection.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true
