@@ -1,0 +1,3 @@
+# Fetch the private tramitedoc-agent git dependency with the system git (uses your git credentials / gh auth).
+[net]
+git-fetch-with-cli = true

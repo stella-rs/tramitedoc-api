@@ -1,0 +1,43 @@
+# cargo-deny: licenses, advisories and dependency sources (https://embarkstudios.github.io/cargo-deny/).
+
+[graph]
+all-features = true
+
+[advisories]
+# Fail on known vulnerabilities and unmaintained crates.
+unmaintained = "workspace"
+yanked = "deny"
+ignore = [
+  # Marvin attack on `rsa` 0.9 (no fixed stable yet): needs timing many chosen-ciphertext RSA DECRYPTIONS; here `rsa` only SIGNS local digests, no decryption oracle. Revisit with `rsa` 0.10.
+  { id = "RUSTSEC-2023-0071", reason = "solo firma local con PKCS#12; sin oráculo de descifrado (ver comentario)" },
+  # Variable time in `crypto-bigint` 0.5 with SECRET integers, via `jsonwebtoken` in tramitedoc-api only, which just VERIFIES Zitadel JWTs (all inputs public). Revisit when jsonwebtoken moves to new RustCrypto.
+  { id = "RUSTSEC-2026-0387", reason = "solo verificación de JWT (datos públicos) en el servidor; ver comentario" },
+]
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+  "CDLA-Permissive-2.0",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -1,0 +1,74 @@
+[workspace]
+resolver = "3"
+# Hexagonal layers (checked by the CI `architecture` job): api-domain ← api-application ← adapters/* ← services/*
+# The signing engine (td-*) comes from tramitedoc-agent as a git dependency pinned to one revision; adapters never depend on each other.
+members = ["crates/api-*", "crates/adapters/*", "services/*"]
+
+[workspace.package]
+version = "2.0.0-beta.1"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# Signing engine from tramitedoc-agent: bump the rev in every entry at once (make agent-rev REV=<sha>).
+td-domain = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+td-application = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+td-pades = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+td-pkcs12 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+td-net = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+td-os = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+td-proto = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+td-grpc = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+td-legacy-json = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+
+# Internal crates
+api-domain = { path = "crates/api-domain" }
+api-application = { path = "crates/api-application" }
+api-http = { path = "crates/adapters/api-http" }
+api-grpc = { path = "crates/adapters/api-grpc" }
+api-postgres = { path = "crates/adapters/api-postgres" }
+api-zitadel = { path = "crates/adapters/api-zitadel" }
+
+# Core
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+sha2 = { version = "0.10", features = ["oid"] }
+base64 = "0.22"
+
+# Runtime, HTTP and gRPC
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "signal", "sync", "io-util"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "matched-path"] }
+tower-http = { version = "0.6", features = ["trace", "request-id", "util"] }
+tonic = "0.14"
+tonic-health = "0.14"
+prost-types = "0.14"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "http2", "charset", "system-proxy"] }
+
+# Persistence and auth
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "migrate", "macros", "chrono"] }
+jsonwebtoken = { version = "10", default-features = false, features = ["rust_crypto"] }
+
+# Configuration (viper-like: defaults < file < env) and structured logs (zerolog-like JSON)
+config = { version = "0.15", default-features = false, features = ["toml"] }
+dotenvy = "0.15"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# Tests
+tempfile = "3"
+rsa = { version = "0.9", features = ["sha2"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
