@@ -135,7 +135,7 @@ pub struct Admin {
     pub subject: String,
 }
 
-/// Verifies an admin token (Zitadel JWT in `td-net`): Unauthenticated, Forbidden (no role) or Internal (no config).
+/// Verifies an admin token (Zitadel JWT in `api-zitadel`): Unauthenticated, Forbidden (no role) or Internal (no config).
 pub trait AdminAuthenticator: Send + Sync {
     fn authenticate<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<Admin>>;
 }

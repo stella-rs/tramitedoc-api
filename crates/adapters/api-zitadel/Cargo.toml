@@ -1,0 +1,24 @@
+[package]
+name = "api-zitadel"
+description = "Outbound: admin authentication with Zitadel JWTs (OIDC discovery, JWKS cache, admin role)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+api-domain.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+jsonwebtoken.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+rsa.workspace = true
+base64.workspace = true
+
+[lints]
+workspace = true

@@ -6,6 +6,7 @@ members = [
   "crates/api-domain",
   "crates/api-application",
   "crates/adapters/api-postgres",
+  "crates/adapters/api-zitadel",
 ]
 
 [workspace.package]
