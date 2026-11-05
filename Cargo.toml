@@ -4,6 +4,7 @@ resolver = "3"
 # The signing engine (td-*) comes from tramitedoc-agent as a git dependency pinned to one revision; adapters never depend on each other.
 members = [
   "crates/api-domain",
+  "crates/api-application",
 ]
 
 [workspace.package]
@@ -17,6 +18,7 @@ publish = false
 # Signing engine from tramitedoc-agent: bump the rev in every entry at once (make agent-rev REV=<sha>).
 td-domain = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
 td-application = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+td-x509 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
 td-pades = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
 td-pkcs12 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
 td-net = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }

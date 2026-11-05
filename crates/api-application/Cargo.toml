@@ -1,0 +1,22 @@
+[package]
+name = "api-application"
+description = "Server use cases: authenticate API keys, sign/validate with audit, administer keys and domains"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+api-domain.workspace = true
+td-domain.workspace = true
+td-application.workspace = true
+td-x509.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,139 @@
+//! Client-facing server operations: API key authentication, domain checks, signing and reading documents.
+
+use sha2::{Digest, Sha256};
+use api_domain::{ApiKey, AuditAction, NewAuditEntry};
+use td_domain::{DomainError, Result};
+use td_x509::ParsedCert;
+use tracing::{info, warn};
+
+use super::keys::{INVALID_KEY, hash_key, hex, url_host};
+use super::{CertificateStatus, Document, PfxDetails, ServerUseCases};
+use td_application::signatures::{self, SignatureListing};
+use td_application::{SignKind, SignOptions, SignedDocument, Storage, ValidatedSignature};
+
+impl ServerUseCases {
+    /// Validates the plaintext key and records its use; same error for missing, revoked and expired keys.
+    pub async fn authenticate(&self, raw: &str) -> Result<ApiKey> {
+        let key = self
+            .keys
+            .find_by_hash(&hash_key(raw))
+            .await?
+            .filter(|k| k.usable(self.now_micros()))
+            .ok_or_else(|| DomainError::unauthenticated(INVALID_KEY))?;
+        self.keys.touch(&key.id).await?;
+        Ok(key)
+    }
+
+    /// With `check_domains`, the PFX must come from an allowed domain.
+    pub async fn authorize_pfx(&self, key: &ApiKey, pfx_url: &str) -> Result<()> {
+        if !key.check_domains {
+            return Ok(());
+        }
+        let Some(domain) = url_host(pfx_url) else {
+            return Err(DomainError::forbidden(
+                "La key requiere validación de dominio pero pfx_url no tiene dominio válido",
+            ));
+        };
+        if self.keys.is_domain_allowed(&key.id, &domain).await? {
+            Ok(())
+        } else {
+            Err(DomainError::forbidden(format!(
+                "Dominio '{domain}' no permitido para esta API key"
+            )))
+        }
+    }
+
+    /// Signs and writes an audit entry (also on failure).
+    pub async fn sign(
+        &self,
+        key: &ApiKey,
+        kind: SignKind,
+        opts: &SignOptions,
+    ) -> Result<SignedDocument> {
+        debug_assert_eq!(self.signing.config.storage, Storage::Memory);
+        self.authorize_pfx(key, &opts.pfx_url).await?;
+        let result = self.signing.sign(kind, opts).await;
+        let (action, pages) = match kind {
+            SignKind::Document => (
+                AuditAction::SignDocument,
+                result.as_ref().map_or(0, |s| s.pages_stamped as i32),
+            ),
+            // 1.x always records 1 page for the letterhead.
+            SignKind::Membrete => (AuditAction::SignMembreteDocument, 1),
+        };
+        let entry = NewAuditEntry {
+            api_key_id: Some(key.id.clone()),
+            action,
+            pfx_domain: url_host(&opts.pfx_url),
+            pdf_hash: result.as_ref().ok().map(|s| hex(&Sha256::digest(&s.bytes))),
+            pages_stamped: pages,
+            success: result.is_ok(),
+            error: result.as_ref().err().map(ToString::to_string),
+        };
+        if let Err(e) = self.audit.record(entry).await {
+            warn!("Error en audit log: {e}");
+        }
+        result
+    }
+
+    async fn load(&self, doc: &Document) -> Result<Vec<u8>> {
+        match doc {
+            Document::Content(b) => Ok(b.clone()),
+            Document::Url(url) => {
+                info!("Descargando archivo desde: {url}");
+                self.downloader.download(url).await
+            }
+        }
+    }
+
+    pub async fn list_signatures(&self, doc: &Document) -> Result<Vec<SignatureListing>> {
+        signatures::list(&self.load(doc).await?)
+    }
+
+    pub async fn validate(&self, doc: &Document) -> Result<Vec<ValidatedSignature>> {
+        self.validation.validate_bytes(&self.load(doc).await?).await
+    }
+
+    /// Certificate details of a remote `.pfx` (signs nothing).
+    pub async fn pfx_details(&self, key: &ApiKey, url: &str, password: &str) -> Result<PfxDetails> {
+        self.authorize_pfx(key, url).await?;
+        if url.is_empty() {
+            return Err(DomainError::invalid("pfx_url es requerido"));
+        }
+        let scheme = url
+            .split_once(':')
+            .map(|(s, _)| s.to_ascii_lowercase())
+            .unwrap_or_default();
+        if scheme != "http" && scheme != "https" {
+            return Err(DomainError::invalid(format!(
+                "Esquema de URL no permitido para PFX: '{scheme}'"
+            )));
+        }
+        info!("Descargando PFX desde: {url}");
+        let bytes = self.downloader.download(url).await?;
+        // Like 1.x: an unreadable PFX is a resource error (500), not a parameter error.
+        let signer = self
+            .pkcs12
+            .open(&bytes, password)
+            .map_err(|e| DomainError::internal(e.to_string()))?;
+        let cert = ParsedCert::from_der(&signer.certificate_chain()[0].0)?;
+        let now = self.clock.now_unix();
+        let status = if now < cert.not_before() {
+            CertificateStatus::NotYetValid
+        } else if now > cert.not_after() {
+            CertificateStatus::Expired
+        } else {
+            CertificateStatus::Valid
+        };
+        Ok(PfxDetails {
+            subject: cert.subject_rfc4514(),
+            issuer: cert.issuer_rfc4514(),
+            serial_number: cert.serial_decimal(),
+            not_before: cert.not_before(),
+            not_after: cert.not_after(),
+            is_ca: cert.is_ca(),
+            status,
+            checked_at: now,
+        })
+    }
+}
