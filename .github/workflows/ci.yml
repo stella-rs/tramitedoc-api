@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# The signing engine is a private git dependency (stella-rs/tramitedoc-agent): AGENT_REPO_TOKEN is a
+# fine-grained token with read-only "Contents" access to that repository.
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Access to tramitedoc-agent
+        run: git config --global url."https://x-access-token:${{ secrets.AGENT_REPO_TOKEN }}@github.com/stella-rs/tramitedoc-agent".insteadOf "https://github.com/stella-rs/tramitedoc-agent"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests (REST contract and gRPC end-to-end)
+        run: cargo test --workspace --locked
+
+  postgres:
+    name: PostgreSQL (api-postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: td
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The database is wiped at the start of the test (it belongs to the job container).
+      TD_TEST_DATABASE_URL: postgres://postgres:td@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Access to tramitedoc-agent
+        run: git config --global url."https://x-access-token:${{ secrets.AGENT_REPO_TOKEN }}@github.com/stella-rs/tramitedoc-agent".insteadOf "https://github.com/stella-rs/tramitedoc-agent"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Repository against a real PostgreSQL (schema over an existing 1.x database)
+        run: cargo test -p api-postgres --locked -- --nocapture
+
+  architecture:
+    # Hexagonal rules (see Cargo.toml): api-domain ← api-application ← adapters ← services; adapters never depend on each other.
+    name: Hexagonal architecture
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies between crates
+        run: |
+          violations=$(cargo metadata --format-version 1 --no-deps | jq -r '
+            def layer: if . == "api-domain" then "domain"
+              elif . == "api-application" then "application"
+              elif startswith("api-") then "adapter"
+              elif . == "tramitedoc-api" then "service" else "external" end;
+            def allowed: {domain: [], application: ["domain"], adapter: ["domain","application"],
+              service: ["domain","application","adapter"]};
+            [.packages[] | .name as $p | ($p|layer) as $l
+             | .dependencies[] | select(.kind == null and (.name|startswith("api-")))
+             | (.name|layer) as $d | select(allowed[$l] | index($d) | not)
+             | "\($p) (\($l)) -> \(.name) (\($d))"] | .[]')
+          if [ -n "$violations" ]; then
+            echo "::error::Forbidden dependencies:"; echo "$violations"; exit 1
+          fi
+      - name: No I/O in domain and application
+        run: |
+          if grep -rnE 'std::(fs|net|env|process)|tokio::|reqwest|sqlx|axum|tonic' crates/api-domain/src crates/api-application/src; then
+            echo "::error::Domain and application don't do I/O: add a port in api-domain"; exit 1
+          fi
+      - name: Source files of at most 350 lines
+        run: |
+          long=$(find crates services -name '*.rs' -exec wc -l {} + | awk '$2 != "total" && $1 > 350')
+          if [ -n "$long" ]; then
+            echo "::error::Split into modules (350 lines max per file):"; echo "$long"; exit 1
+          fi
+
+  deny:
+    name: cargo-deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Access to tramitedoc-agent
+        run: git config --global url."https://x-access-token:${{ secrets.AGENT_REPO_TOKEN }}@github.com/stella-rs/tramitedoc-agent".insteadOf "https://github.com/stella-rs/tramitedoc-agent"
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories licenses bans sources
