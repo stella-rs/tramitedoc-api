@@ -1,7 +1,7 @@
 //! Server mode (`tramitedoc-api`): API keys, domains, audit, admins; dates are epoch µs (timestamptz), ids text UUIDs.
 
-pub use td_domain::{DomainError, Result};
 pub use td_domain::ports::BoxFuture;
+pub use td_domain::{DomainError, Result};
 
 /// Microseconds since the epoch (UTC).
 pub type Micros = i64;

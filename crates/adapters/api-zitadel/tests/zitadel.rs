@@ -4,15 +4,15 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use api_domain::AdminAuthenticator;
+use api_domain::DomainError;
+use api_zitadel::{ZitadelConfig, ZitadelVerifier};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use rsa::pkcs8::DecodePrivateKey;
 use rsa::traits::PublicKeyParts;
 use serde_json::{Value, json};
-use api_domain::DomainError;
-use api_domain::AdminAuthenticator;
-use api_zitadel::{ZitadelConfig, ZitadelVerifier};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const PROJECT: &str = "td-project";

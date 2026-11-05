@@ -15,9 +15,9 @@ use tonic::metadata::MetadataMap;
 use tonic::service::Routes;
 use tonic::{Request, Response, Status};
 
+use convert::to_proto;
 use td_grpc::MAX_MESSAGE_BYTES;
 use td_grpc::error::to_status;
-use convert::to_proto;
 
 fn bearer(meta: &MetadataMap) -> Result<&str, Status> {
     meta.get("authorization")

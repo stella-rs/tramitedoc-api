@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 use api_domain::{AdminAuthenticator, ApiKeyRepository, AuditLog, Micros};
+use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
 use td_application::{SigningUseCases, ValidationUseCases};
 

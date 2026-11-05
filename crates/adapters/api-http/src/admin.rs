@@ -2,13 +2,13 @@
 
 use std::collections::HashMap;
 
+use api_domain::{AllowedDomain, ApiKey, ApiKeyUpdate, AuditEntry};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use api_domain::{AllowedDomain, ApiKey, ApiKeyUpdate, AuditEntry};
 
 use crate::error::{Mapping, map};
 use crate::extract::*;

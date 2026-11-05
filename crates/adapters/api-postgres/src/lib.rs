@@ -2,12 +2,12 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
-use sqlx::postgres::{PgPool, PgPoolOptions, PgRow};
-use sqlx::{Row, migrate::Migrator};
 use api_domain::BoxFuture;
 use api_domain::*;
 use api_domain::{DomainError, Result};
+use chrono::{DateTime, Utc};
+use sqlx::postgres::{PgPool, PgPoolOptions, PgRow};
+use sqlx::{Row, migrate::Migrator};
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 

@@ -1,12 +1,12 @@
 //! Signing endpoints: `/api/sign`, `/api/sign-membrete`, `/api/signatures` and `/api/validate`.
 
+use api_application::Document;
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::Value;
-use api_application::Document;
 use td_application::{SignKind, SignOptions};
 
 use crate::error::{Mapping, map};

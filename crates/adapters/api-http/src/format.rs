@@ -1,7 +1,7 @@
 //! Dates and headers formatted like Python.
 
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, Utc};
 use api_domain::Micros;
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, Utc};
 
 /// `datetime.isoformat()` of a `timestamptz` (UTC): microseconds only when non-zero.
 pub fn iso_micros(us: Micros) -> String {

@@ -1,10 +1,10 @@
 //! Errors in FastAPI format: `{"detail": ...}`.
 
+use api_domain::DomainError;
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
-use api_domain::DomainError;
 
 #[derive(Debug)]
 pub struct ApiError {

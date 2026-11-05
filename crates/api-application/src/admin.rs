@@ -1,8 +1,6 @@
 //! Administration: admin token check, API key lifecycle, allowed domains and the audit log.
 
-use api_domain::{
-    Admin, AllowedDomain, ApiKey, ApiKeyUpdate, AuditEntry, Micros, NewApiKey,
-};
+use api_domain::{Admin, AllowedDomain, ApiKey, ApiKeyUpdate, AuditEntry, Micros, NewApiKey};
 use td_domain::{DomainError, Result};
 use tracing::info;
 

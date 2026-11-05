@@ -9,12 +9,12 @@ mod signing;
 
 use std::sync::Arc;
 
+use api_application::ServerUseCases;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use api_application::ServerUseCases;
 
 pub use error::ApiError;
 

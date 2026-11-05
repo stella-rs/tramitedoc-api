@@ -1,8 +1,8 @@
 //! Real PostgreSQL tests, run only with `TD_TEST_DATABASE_URL` (e.g. postgres:16 in docker); that DB is wiped first.
 
-use sqlx::Executor;
 use api_domain::*;
 use api_postgres::Postgres;
+use sqlx::Executor;
 
 async fn fresh() -> Option<Postgres> {
     let Ok(url) = std::env::var("TD_TEST_DATABASE_URL") else {

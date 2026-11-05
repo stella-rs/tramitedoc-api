@@ -1,7 +1,7 @@
 //! Client-facing server operations: API key authentication, domain checks, signing and reading documents.
 
-use sha2::{Digest, Sha256};
 use api_domain::{ApiKey, AuditAction, NewAuditEntry};
+use sha2::{Digest, Sha256};
 use td_domain::{DomainError, Result};
 use td_x509::ParsedCert;
 use tracing::{info, warn};

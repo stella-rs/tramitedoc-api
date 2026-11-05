@@ -1,8 +1,8 @@
 //! Conversions between server-mode protobuf messages and domain types.
 
-use prost_types::Timestamp;
 use api_application::Document as ServerDocument;
 use api_domain::{AllowedDomain, ApiKey as DomainKey, AuditEntry as DomainAudit};
+use prost_types::Timestamp;
 use td_proto::v1::document_source::Source as DocSource;
 use td_proto::v1::*;
 use tonic::Status;
