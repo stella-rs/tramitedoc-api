@@ -1,0 +1,50 @@
+# Local server: `docker compose up -d tramitedoc-db` (DB only, then `make run`) or `GITHUB_TOKEN=$(gh auth token) docker compose up -d --build` (DB + REST/gRPC on :8000).
+
+services:
+  tramitedoc-db:
+    image: postgres:16-alpine
+    container_name: tramitedoc-db
+    environment:
+      POSTGRES_DB:       tramitedoc
+      POSTGRES_USER:     tramitedoc
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-tramitedoc_dev}
+    ports:
+      - "5434:5432"
+    volumes:
+      - tramitedoc_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tramitedoc"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  tramitedoc-api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      secrets:
+        - github_token
+    container_name: tramitedoc-api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://tramitedoc:${DB_PASSWORD:-tramitedoc_dev}@tramitedoc-db:5432/tramitedoc
+    ports:
+      - "8000:8000"
+    depends_on:
+      tramitedoc-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN
+
+volumes:
+  tramitedoc_pgdata:
+
+networks:
+  default:
+    name: tramitedoc-network

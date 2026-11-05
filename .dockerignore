@@ -1,0 +1,5 @@
+# Outside the image context: build output, git data and local secrets.
+target/
+.git/
+.env
+config/local.toml
