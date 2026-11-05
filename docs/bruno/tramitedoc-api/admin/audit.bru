@@ -1,0 +1,21 @@
+meta {
+  name: audit
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{BASE_URL}}/api/admin/audit?limit=50&offset=0
+  body: none
+  auth: inherit
+}
+
+params:query {
+  limit: 50
+  offset: 0
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

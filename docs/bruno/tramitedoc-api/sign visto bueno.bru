@@ -1,0 +1,41 @@
+meta {
+  name: sign visto bueno
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{BASE_URL}}/api/sign
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{API_KEY}}
+}
+
+body:json {
+  {
+    "url": "https://files-demo.regionayacucho.gob.pe/public/files/2_QnGt1ZaQhFVTQvE62BDUttvvUvGYGmS6YfssPHjII",
+    "filename": "sign-api-vb.pdf",
+    "certificate_id": "",
+    "pin": "",
+    "pfx_url": "https://files-demo.regionayacucho.gob.pe/public/files/YYlWJUkl5L0ytqlp45ZQYPNWdlJxACz8AkyfawJB5R4",
+    "pfx_password": "Cert1221***",
+    "cargo": "Gerente General",
+    "ruc": "",
+    "motivo": "Aprobación",
+    "lugar": "Ayacucho Peru",
+    "logo_url": "{{LOGO_VB_URL}}",
+    "stamp_x": 0,
+    "stamp_y": 0,
+    "visto_bueno": true,
+    "page_mode": "first",
+    "pages": []
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

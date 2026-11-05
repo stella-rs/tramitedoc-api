@@ -1,4 +1,91 @@
 # tramitedoc-api
 
-Servidor de firma digital PAdES del Gobierno Regional de Ayacucho: API REST y gRPC en el mismo
-puerto, API keys por sistema, dominios permitidos y auditoría en PostgreSQL.
+Servidor de firma digital PAdES del Gobierno Regional de Ayacucho: **API REST y gRPC en el mismo
+puerto**, API keys por sistema, dominios permitidos y auditoría en PostgreSQL. Firma con `.pfx` en
+memoria, sin instalar nada en el equipo del usuario.
+
+Es uno de los tres proyectos de Tramitedoc:
+
+| Proyecto | Dónde corre | Qué hace |
+| --- | --- | --- |
+| [`tramitedoc-agent`](../tramitedoc-agent) | En cada PC | Firma con DNIe, almacén del SO o `.pfx` para los sistemas web (WebSocket). Contiene el **motor de firma** (`td-*`) que usa este servidor. |
+| **`tramitedoc-api`** (este repo) | Servidor | Firma en servidor, API keys, dominios, auditoría y administración. |
+| [`tramitedoc-gui`](../tramitedoc-gui) | Web, equipo de desarrollo | Consola de administración sobre esta API. |
+
+La API REST y la base de datos son las mismas de la 1.x: las keys existentes siguen valiendo y los
+clientes no cambian (contrato en [`contracts/rest/`](contracts/rest)).
+
+## Documentación
+
+| Documento | Contenido |
+| --- | --- |
+| [`docs/api-rest.md`](docs/api-rest.md) | Endpoints, autenticación, configuración, errores y auditoría. |
+| [`config/default.toml`](config/default.toml) | Todas las claves de configuración con su valor por defecto. |
+| [`contracts/rest/`](contracts/rest) | Sesión REST congelada de la 1.x (64 pasos) y diferencias intencionales. |
+| [`docs/bruno/tramitedoc-api`](docs/bruno/tramitedoc-api) | Colección de requests (Bruno). |
+
+## Uso
+
+```bash
+make help        # todos los objetivos
+cp .env.example .env
+make run         # PostgreSQL (Docker) + servidor en :8000
+make check       # formato, clippy y pruebas, como la CI
+make docker      # imagen (lee tramitedoc-agent con GITHUB_TOKEN o gh auth)
+```
+
+CLI, igual que la 1.x: `tramitedoc-api [serve | migrate | create-key --name NOMBRE
+[--check-domains] [--expires-at ISO8601] | list-keys | --version]`.
+
+### Configuración
+
+Por capas, como viper (`config-rs`): valores por defecto < `config/default.toml` <
+`config/{TRAMITEDOC_ENV}.toml` < `config/local.toml` < variables de la 1.x (`DATABASE_URL`,
+`ZITADEL_*`, `TSL_URL`…) < `TRAMITEDOC__SECCION__CLAVE`. Detalle en
+[`docs/api-rest.md`](docs/api-rest.md#configuración).
+
+### Logs
+
+`tracing` con salida JSON, un objeto por línea al estilo zerolog, o `pretty` para desarrollo
+(`TRAMITEDOC__LOG__FORMAT=pretty`). Cada petición lleva `x-request-id` y un span con método, ruta,
+estado y latencia.
+
+## Arquitectura
+
+Hexagonal: el dominio y los casos de uso no hacen E/S; los adaptadores implementan sus puertos y no
+dependen entre sí. La CI lo verifica (job *Hexagonal architecture*).
+
+```
+crates/
+├── api-domain/         modelos y PUERTOS del servidor (keys, dominios, auditoría, admins). Sin E/S.
+├── api-application/    casos de uso: autenticar keys, firmar/validar con auditoría, administrar
+└── adapters/
+    ├── api-http/       entrada: REST (axum), compatible con la de FastAPI de la 1.x
+    ├── api-grpc/       entrada: gRPC (tonic) en el mismo puerto
+    ├── api-postgres/   salida: PostgreSQL (sqlx), esquema de la 1.x
+    └── api-zitadel/    salida: JWT de administradores (Zitadel)
+services/
+└── tramitedoc-api/     binario: configuración, logs, CLI y raíz de composición
+```
+
+El **motor de firma** (`td-domain`, `td-application`, `td-pades`, `td-x509`, `td-pkcs12`, `td-net`,
+`td-os`, `td-proto`, `td-grpc`, `td-legacy-json`) viene de `tramitedoc-agent` como dependencia git
+fijada a un commit. Para actualizarlo: `make agent-rev REV=<sha>`. Cargo baja ese repo privado con
+las credenciales de `git` (`.cargo/config.toml` activa `git-fetch-with-cli`); la CI usa el secreto
+`AGENT_REPO_TOKEN`, un token de solo lectura (*Contents*) sobre `tramitedoc-agent`.
+
+## Pruebas
+
+```bash
+cargo test --workspace
+TD_TEST_DATABASE_URL=postgres://… make test-db   # PostgreSQL real (la base se borra)
+```
+
+- **Contrato REST**: `contracts/rest/session.json`, 64 pasos capturados de la 1.x.
+- **gRPC de punta a punta**, sobre el mismo puerto que REST.
+- **Zitadel**: JWT firmados con la PKI de prueba de `testdata/pki/`.
+
+## Publicación
+
+Tags `v2.*` → `release.yml` publica `ghcr.io/<owner>/tramitedoc-api:<versión>` y `:beta` o
+`:latest`. La versión del tag tiene que coincidir con la del workspace.

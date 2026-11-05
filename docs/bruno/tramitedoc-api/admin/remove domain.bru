@@ -1,0 +1,16 @@
+meta {
+  name: remove domain
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{BASE_URL}}/api/admin/keys/{{KEY_ID}}/domains/{{DOMAIN}}
+  body: none
+  auth: inherit
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

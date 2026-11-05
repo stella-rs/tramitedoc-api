@@ -1,0 +1,22 @@
+meta {
+  name: add domain
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{BASE_URL}}/api/admin/keys/{{KEY_ID}}/domains
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "domain": "{{DOMAIN}}"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

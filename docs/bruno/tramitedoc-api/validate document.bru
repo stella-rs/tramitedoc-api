@@ -1,0 +1,27 @@
+meta {
+  name: validate document
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{BASE_URL}}/api/validate
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{API_KEY}}
+}
+
+body:json {
+  {
+    "url": "https://files-demo.regionayacucho.gob.pe/public/files/vnTk2jzWwsUZAI7tCSWRlP3tl9-qoIDWa0Es4rECCng",
+    "filename": "documento.pdf"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

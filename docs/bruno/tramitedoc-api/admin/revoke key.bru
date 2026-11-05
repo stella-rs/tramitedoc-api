@@ -1,0 +1,16 @@
+meta {
+  name: revoke key
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{BASE_URL}}/api/admin/keys/{{KEY_ID}}
+  body: none
+  auth: inherit
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
