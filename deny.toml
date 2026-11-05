@@ -9,7 +9,7 @@ unmaintained = "workspace"
 yanked = "deny"
 ignore = [
   # Marvin attack on `rsa` 0.9 (no fixed stable yet): needs timing many chosen-ciphertext RSA DECRYPTIONS; here `rsa` only SIGNS local digests, no decryption oracle. Revisit with `rsa` 0.10.
-  { id = "RUSTSEC-2023-0071", reason = "solo firma local con PKCS#12; sin oráculo de descifrado (ver comentario)" },
+  { id = "RUSTSEC-2023-0071", reason = "solo firma con PKCS#12; sin oráculo de descifrado (ver comentario)" },
   # Variable time in `crypto-bigint` 0.5 with SECRET integers, via `jsonwebtoken` in tramitedoc-api only, which just VERIFIES Zitadel JWTs (all inputs public). Revisit when jsonwebtoken moves to new RustCrypto.
   { id = "RUSTSEC-2026-0387", reason = "solo verificación de JWT (datos públicos) en el servidor; ver comentario" },
 ]
@@ -41,3 +41,5 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# The signing engine: only this repository may be a git dependency.
+allow-git = ["https://github.com/stella-rs/tramitedoc-agent"]
