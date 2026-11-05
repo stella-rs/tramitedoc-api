@@ -2,7 +2,9 @@
 resolver = "3"
 # Hexagonal layers (checked by the CI `architecture` job): api-domain ← api-application ← adapters/* ← services/*
 # The signing engine (td-*) comes from tramitedoc-agent as a git dependency pinned to one revision; adapters never depend on each other.
-members = ["crates/api-*", "crates/adapters/*", "services/*"]
+members = [
+  "crates/api-domain",
+]
 
 [workspace.package]
 version = "2.0.0-beta.1"
