@@ -21,16 +21,16 @@ publish = false
 
 [workspace.dependencies]
 # Signing engine from tramitedoc-agent: bump the rev in every entry at once (make agent-rev REV=<sha>).
-td-domain = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
-td-application = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
-td-x509 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
-td-pades = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
-td-pkcs12 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
-td-net = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
-td-os = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
-td-proto = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
-td-grpc = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
-td-legacy-json = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "f7de781924f9" }
+td-domain = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "ea643d74294a" }
+td-application = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "ea643d74294a" }
+td-x509 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "ea643d74294a" }
+td-pades = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "ea643d74294a" }
+td-pkcs12 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "ea643d74294a" }
+td-net = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "ea643d74294a" }
+td-os = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "ea643d74294a" }
+td-proto = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "ea643d74294a" }
+td-grpc = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "ea643d74294a" }
+td-legacy-json = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "ea643d74294a" }
 
 # Internal crates
 api-domain = { path = "crates/api-domain" }
