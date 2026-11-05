@@ -1,0 +1,70 @@
+//! Server-mode REST API compatible with 1.x FastAPI (contract in `contracts/rest/session.json`); API key auth, Zitadel `admin` JWT for `/api/admin/*`.
+
+mod admin;
+mod certificates;
+mod error;
+mod extract;
+pub mod format;
+mod signing;
+
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use serde_json::{Value, json};
+use api_application::ServerUseCases;
+
+pub use error::ApiError;
+
+/// JSON body limit (documents arrive by URL).
+pub const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
+
+struct Api {
+    server: ServerUseCases,
+    version: String,
+}
+
+type St = State<Arc<Api>>;
+type ApiResult<T> = Result<T, ApiError>;
+
+pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
+    let api = Arc::new(Api {
+        server,
+        version: version.into(),
+    });
+    Router::new()
+        .route("/api/health", get(health))
+        .route("/api/sign", post(signing::sign_document))
+        .route("/api/sign-membrete", post(signing::sign_membrete))
+        .route("/api/signatures", post(signing::list_signatures))
+        .route("/api/validate", post(signing::validate_document))
+        .route(
+            "/api/certificate-details",
+            post(certificates::certificate_details),
+        )
+        .route(
+            "/api/admin/keys",
+            post(admin::create_key).get(admin::list_keys),
+        )
+        .route(
+            "/api/admin/keys/{key_id}",
+            get(admin::get_key)
+                .patch(admin::update_key)
+                .delete(admin::revoke_key),
+        )
+        .route("/api/admin/keys/{key_id}/domains", post(admin::add_domain))
+        .route(
+            "/api/admin/keys/{key_id}/domains/{domain}",
+            delete(admin::remove_domain),
+        )
+        .route("/api/admin/audit", get(admin::audit))
+        .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "Not Found") })
+        .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .with_state(api)
+}
+
+async fn health(State(api): St) -> Json<Value> {
+    Json(json!({"status": "ok", "version": api.version, "service": "tramitedoc-api"}))
+}

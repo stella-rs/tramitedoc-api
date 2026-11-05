@@ -1,0 +1,264 @@
+//! `/api/admin/*`: API key, allowed domain and audit management (Zitadel `admin` role).
+
+use std::collections::HashMap;
+
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use api_domain::{AllowedDomain, ApiKey, ApiKeyUpdate, AuditEntry};
+
+use crate::error::{Mapping, map};
+use crate::extract::*;
+use crate::format::{iso_micros, parse_iso};
+use crate::{Api, ApiError, ApiResult, St};
+
+async fn admin(api: &Api, token: &str) -> ApiResult<()> {
+    api.server
+        .admin(token)
+        .await
+        .map(|_| ())
+        .map_err(|e| map(e, Mapping::Admin))
+}
+
+fn key_json(k: &ApiKey) -> Value {
+    json!({
+        "id": k.id, "name": k.name, "is_active": k.is_active, "check_domains": k.check_domains,
+        "created_at": iso_micros(k.created_at),
+        "last_used_at": k.last_used_at.map(iso_micros),
+        "expires_at": k.expires_at.map(iso_micros),
+    })
+}
+
+fn domain_json(d: &AllowedDomain) -> Value {
+    json!({"domain": d.domain, "created_at": iso_micros(d.created_at)})
+}
+
+fn audit_json(e: &AuditEntry) -> Value {
+    json!({
+        "id": e.id.to_string(), "api_key_id": e.api_key_id, "key_name": e.key_name,
+        "action": e.action, "pfx_domain": e.pfx_domain, "pdf_hash": e.pdf_hash,
+        "pages_stamped": e.pages_stamped, "success": e.success, "error": e.error,
+        "ts": iso_micros(e.time),
+    })
+}
+
+fn expires(raw: Option<&str>) -> ApiResult<Option<i64>> {
+    raw.map(|s| {
+        parse_iso(s).ok_or_else(|| {
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "expires_at debe ser ISO 8601",
+            )
+        })
+    })
+    .transpose()
+}
+
+#[derive(Deserialize)]
+struct CreateKeyBody {
+    name: String,
+    #[serde(default, deserialize_with = "lax_bool")]
+    check_domains: bool,
+    #[serde(default)]
+    expires_at: Option<String>,
+}
+
+impl Body for CreateKeyBody {
+    const REQUIRED: &'static [&'static str] = &["name"];
+}
+
+pub(crate) async fn create_key(
+    State(api): St,
+    Bearer(token): Bearer,
+    raw: RawJson,
+) -> ApiResult<Response> {
+    admin(&api, &token).await?;
+    let body: CreateKeyBody = raw.parse()?;
+    let expires_at = expires(body.expires_at.as_deref())?;
+    let (raw, key) = api
+        .server
+        .create_key(&body.name, body.check_domains, expires_at)
+        .await
+        .map_err(|e| map(e, Mapping::Admin))?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({
+            "message": "API key creada. Guárdala, no se mostrará de nuevo.",
+            "key": raw,
+            "name": key.name,
+        })),
+    )
+        .into_response())
+}
+
+pub(crate) async fn list_keys(State(api): St, Bearer(token): Bearer) -> ApiResult<Json<Value>> {
+    admin(&api, &token).await?;
+    let keys = api
+        .server
+        .list_keys()
+        .await
+        .map_err(|e| map(e, Mapping::Admin))?;
+    Ok(Json(json!({
+        "keys": keys.iter().map(key_json).collect::<Vec<_>>(),
+        "total": keys.len(),
+    })))
+}
+
+pub(crate) async fn get_key(
+    State(api): St,
+    Path(raw_id): Path<String>,
+    Bearer(token): Bearer,
+) -> ApiResult<Json<Value>> {
+    admin(&api, &token).await?;
+    let id = key_id(&raw_id)?;
+    let (key, domains) = api
+        .server
+        .get_key(&id)
+        .await
+        .map_err(|e| map(e, Mapping::Admin))?;
+    let mut out = key_json(&key);
+    out["domains"] = domains.iter().map(domain_json).collect();
+    Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+struct UpdateKeyBody {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "lax_opt_bool")]
+    check_domains: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
+    expires_at: Option<Option<String>>,
+}
+
+impl Body for UpdateKeyBody {
+    const REQUIRED: &'static [&'static str] = &[];
+}
+
+pub(crate) async fn update_key(
+    State(api): St,
+    Path(raw_id): Path<String>,
+    Bearer(token): Bearer,
+    raw: RawJson,
+) -> ApiResult<Json<Value>> {
+    admin(&api, &token).await?;
+    let id = key_id(&raw_id)?;
+    let body: UpdateKeyBody = raw.parse()?;
+    // 1.x validates the key (404/409) before the date: same order.
+    let expires_at = match &body.expires_at {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(s)) => match parse_iso(s) {
+            Some(t) => Some(Some(t)),
+            None => {
+                let (key, _) = api
+                    .server
+                    .get_key(&id)
+                    .await
+                    .map_err(|e| map(e, Mapping::Admin))?;
+                if !key.is_active {
+                    return Err(map(
+                        api_domain::DomainError::conflict("No se puede modificar una key revocada"),
+                        Mapping::Admin,
+                    ));
+                }
+                return Err(ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "expires_at debe ser ISO 8601",
+                ));
+            }
+        },
+    };
+    let update = ApiKeyUpdate {
+        name: body.name,
+        check_domains: body.check_domains,
+        expires_at,
+    };
+    let key = api
+        .server
+        .update_key(&id, &update)
+        .await
+        .map_err(|e| map(e, Mapping::Admin))?;
+    Ok(Json(key_json(&key)))
+}
+
+pub(crate) async fn revoke_key(
+    State(api): St,
+    Path(raw_id): Path<String>,
+    Bearer(token): Bearer,
+) -> ApiResult<StatusCode> {
+    admin(&api, &token).await?;
+    let id = key_id(&raw_id)?;
+    api.server
+        .revoke_key(&id)
+        .await
+        .map_err(|e| map(e, Mapping::Admin))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct AddDomainBody {
+    domain: String,
+}
+
+impl Body for AddDomainBody {
+    const REQUIRED: &'static [&'static str] = &["domain"];
+}
+
+pub(crate) async fn add_domain(
+    State(api): St,
+    Path(raw_id): Path<String>,
+    Bearer(token): Bearer,
+    raw: RawJson,
+) -> ApiResult<Response> {
+    admin(&api, &token).await?;
+    let id = key_id(&raw_id)?;
+    let body: AddDomainBody = raw.parse()?;
+    let domain = api
+        .server
+        .add_domain(&id, &body.domain)
+        .await
+        .map_err(|e| map(e, Mapping::Admin))?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({"key_id": id, "domain": domain})),
+    )
+        .into_response())
+}
+
+pub(crate) async fn remove_domain(
+    State(api): St,
+    Path((raw_id, domain)): Path<(String, String)>,
+    Bearer(token): Bearer,
+) -> ApiResult<StatusCode> {
+    admin(&api, &token).await?;
+    let id = key_id(&raw_id)?;
+    api.server
+        .remove_domain(&id, &domain)
+        .await
+        .map_err(|e| map(e, Mapping::Admin))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn audit(
+    State(api): St,
+    Query(query): Query<HashMap<String, String>>,
+    Bearer(token): Bearer,
+) -> ApiResult<Json<Value>> {
+    admin(&api, &token).await?;
+    let limit = query_int(&query, "limit", 50)?;
+    let offset = query_int(&query, "offset", 0)?;
+    let entries = api
+        .server
+        .audit_entries(limit, offset)
+        .await
+        .map_err(|e| map(e, Mapping::Admin))?;
+    Ok(Json(json!({
+        "audit": entries.iter().map(audit_json).collect::<Vec<_>>(),
+        "limit": limit,
+        "offset": offset,
+    })))
+}
