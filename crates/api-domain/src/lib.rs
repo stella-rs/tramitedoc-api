@@ -100,7 +100,7 @@ pub struct AuditEntry {
     pub time: Micros,
 }
 
-/// API keys and their allowed domains (implemented by `td-postgres`).
+/// API keys and their allowed domains (implemented by `api-postgres`).
 pub trait ApiKeyRepository: Send + Sync {
     fn insert(&self, key: NewApiKey) -> BoxFuture<'_, Result<ApiKey>>;
     fn find_by_hash<'a>(&'a self, key_hash: &'a str) -> BoxFuture<'a, Result<Option<ApiKey>>>;
