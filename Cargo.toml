@@ -9,6 +9,7 @@ members = [
   "crates/adapters/api-zitadel",
   "crates/adapters/api-http",
   "crates/adapters/api-grpc",
+  "services/tramitedoc-api",
 ]
 
 [workspace.package]

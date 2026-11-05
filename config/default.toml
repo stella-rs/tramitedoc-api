@@ -1,0 +1,35 @@
+# tramitedoc-api configuration. Precedence (lowest to highest): built-in defaults < this file <
+# config/{TRAMITEDOC_ENV}.toml < config/local.toml (git-ignored) < 1.x env vars (DATABASE_URL, ZITADEL_*, ...) <
+# TRAMITEDOC__SECTION__KEY env vars (e.g. TRAMITEDOC__SERVER__PORT=9000). Secrets belong in env vars, not here.
+
+[server]
+host = "0.0.0.0"
+port = 8000
+
+[log]
+# tracing filter: "info", "debug" or directives such as "info,api_http=debug".
+level = "info"
+# "json" (one object per line, for log collectors) or "pretty" (development).
+format = "json"
+
+[database]
+# Required to serve; set it with DATABASE_URL or TRAMITEDOC__DATABASE__URL.
+url = ""
+auto_migrate = true
+
+[zitadel]
+issuer = "https://auth.regionayacucho.gob.pe"
+client_id = ""
+# Required for administration: without it /api/admin/* and AdminService stay closed.
+project_id = ""
+
+[signing]
+tsl_url = "http://iofe.indecopi.gob.pe/TSL/tsl-pe.xml"
+logo_url = ""
+# RFC 3161 timestamp authority; empty = PAdES-B-B.
+tsa_url = ""
+# Defaults to ~/.config/tramitedoc/assets when unset.
+# assets_path = "/home/tramitedoc/.config/tramitedoc/assets"
+trust_anchors = []
+ltv = true
+validation_online = true

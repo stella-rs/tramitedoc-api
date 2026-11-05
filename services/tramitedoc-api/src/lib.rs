@@ -1,0 +1,129 @@
+//! Composition root: wires the adapters into the use cases and serves 1.x-compatible REST and gRPC (`tramitedoc.v1`) on the same port.
+
+pub mod config;
+pub mod telemetry;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use api_application::ServerUseCases;
+use api_domain::{AdminAuthenticator, ApiKeyRepository, AuditLog};
+use td_application::{
+    CertificateUseCases, SigningConfig, SigningUseCases, Storage, ValidationUseCases,
+};
+use td_domain::model::CertificateDer;
+use td_domain::ports::{
+    Clock, Downloader, MachineInfoProvider, Pkcs12Opener, RevocationSource, TrustList,
+};
+
+pub use config::Settings;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Ports replaceable in tests.
+pub struct ApiDeps {
+    pub keys: Arc<dyn ApiKeyRepository>,
+    pub audit: Arc<dyn AuditLog>,
+    pub admins: Arc<dyn AdminAuthenticator>,
+    pub downloader: Arc<dyn Downloader>,
+    pub trust: Arc<dyn TrustList>,
+    pub revocation: Option<Arc<dyn RevocationSource>>,
+    pub machine: Arc<dyn MachineInfoProvider>,
+    pub clock: Arc<dyn Clock>,
+    pub extra_anchors: Vec<CertificateDer>,
+}
+
+/// "Windows" | "macOS" | "Linux" (for the PAdES audit "Ubicación").
+pub fn os_name() -> &'static str {
+    match std::env::consts::OS {
+        "windows" => "Windows",
+        "macos" => "macOS",
+        _ => "Linux",
+    }
+}
+
+/// PEM/DER certificates from `signing.trust_anchors`; unreadable ones are warned about.
+pub fn load_anchors(paths: &[String]) -> Vec<CertificateDer> {
+    paths
+        .iter()
+        .flat_map(|p| match std::fs::read(p) {
+            Ok(bytes) => td_pades::validate::certificates_from(&bytes),
+            Err(e) => {
+                tracing::warn!(path = %p, error = %e, "No se pudo leer la raíz de confianza");
+                Vec::new()
+            }
+        })
+        .map(CertificateDer)
+        .collect()
+}
+
+pub fn use_cases(settings: &Settings, deps: ApiDeps, agent_version: &str) -> ServerUseCases {
+    let signing_cfg = &settings.signing;
+    let validation = ValidationUseCases {
+        files: Arc::new(td_os::LocalFileStore),
+        downloader: deps.downloader.clone(),
+        trust: deps.trust.clone(),
+        extra_anchors: deps.extra_anchors,
+        network: deps.revocation,
+        clock: deps.clock.clone(),
+        documents_path: PathBuf::new(),
+    };
+    let pkcs12: Arc<dyn Pkcs12Opener> = Arc::new(td_pkcs12::Pkcs12Files);
+    let signing = SigningUseCases {
+        files: Arc::new(td_os::LocalFileStore),
+        downloader: deps.downloader.clone(),
+        // No machine certificates: the server signs only with PKCS#12.
+        certificates: CertificateUseCases::new(Vec::new(), deps.trust),
+        pkcs12: pkcs12.clone(),
+        timestampers: Arc::new(td_net::tsa::HttpTimestampers),
+        machine: deps.machine,
+        clock: deps.clock.clone(),
+        config: SigningConfig {
+            documents_path: PathBuf::new(),
+            assets_dir: signing_cfg.assets_path.clone(),
+            agent_version: agent_version.into(),
+            os_name: os_name().into(),
+            contact_info: config::CONTACT_EMAIL.into(),
+            default_logo_url: signing_cfg.logo_url.clone(),
+            default_tsa_url: signing_cfg.tsa_url.clone(),
+            storage: Storage::Memory,
+        },
+        ltv: signing_cfg.ltv.then(|| validation.clone()),
+    };
+    ServerUseCases {
+        keys: deps.keys,
+        audit: deps.audit,
+        admins: deps.admins,
+        signing,
+        validation,
+        downloader: deps.downloader,
+        pkcs12,
+        clock: deps.clock,
+        random: Arc::new(td_os::OsRandom),
+    }
+}
+
+/// gRPC services mounted next to the REST API (`/{service}/{method}`).
+pub const GRPC_SERVICES: [&str; 6] = [
+    "tramitedoc.v1.SystemService",
+    "tramitedoc.v1.SigningService",
+    "tramitedoc.v1.DocumentService",
+    "tramitedoc.v1.AdminService",
+    "grpc.health.v1.Health",
+    "grpc.reflection.v1.ServerReflection",
+];
+
+/// REST (`/api/*`) + gRPC mounted by service prefix (not `merge`) so any other route keeps the REST JSON 404.
+pub async fn app(server: ServerUseCases) -> axum::Router {
+    let grpc = api_grpc::api_routes(server.clone(), VERSION)
+        .await
+        .into_axum_router();
+    let mut app = api_http::router(server, VERSION);
+    for service in GRPC_SERVICES {
+        app = app.route_service(
+            &format!("/{service}/{{*method}}"),
+            grpc.clone().into_service(),
+        );
+    }
+    telemetry::layer(app)
+}
