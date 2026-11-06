@@ -19,7 +19,7 @@ clientes no cambian (contrato en [`contracts/rest/`](contracts/rest)).
 
 | Documento | Contenido |
 | --- | --- |
-| [`docs/api-rest.md`](docs/api-rest.md) | Endpoints, autenticación, configuración, errores y auditoría. |
+| [`docs/api-rest.md`](docs/api-rest.md) | Endpoints, autenticación, configuración, perfiles de firma (Firma Perú), CORS, errores y auditoría. |
 | [`config/default.toml`](config/default.toml) | Todas las claves de configuración con su valor por defecto. |
 | [`contracts/rest/`](contracts/rest) | Sesión REST congelada de la 1.x (64 pasos) y diferencias intencionales. |
 | [`docs/bruno/tramitedoc-api`](docs/bruno/tramitedoc-api) | Colección de requests (Bruno). |
@@ -57,8 +57,8 @@ dependen entre sí. La CI lo verifica (job *Hexagonal architecture*).
 
 ```
 crates/
-├── api-domain/         modelos y PUERTOS del servidor (keys, dominios, auditoría, admins). Sin E/S.
-├── api-application/    casos de uso: autenticar keys, firmar/validar con auditoría, administrar
+├── api-domain/         modelos y PUERTOS del servidor (keys, dominios, auditoría, admins, perfiles). Sin E/S.
+├── api-application/    casos de uso: autenticar keys, firmar/validar con auditoría, administrar keys y perfiles
 └── adapters/
     ├── api-http/       entrada: REST (axum), compatible con la de FastAPI de la 1.x
     ├── api-grpc/       entrada: gRPC (tonic) en el mismo puerto
@@ -82,6 +82,8 @@ TD_TEST_DATABASE_URL=postgres://… make test-db   # PostgreSQL real (la base se
 ```
 
 - **Contrato REST**: `contracts/rest/session.json`, 64 pasos capturados de la 1.x.
+- **Perfiles de firma y CORS** (`tests/profiles_rest.rs`): CRUD de administración, firma con
+  `profile_id` y preflight de la consola web.
 - **gRPC de punta a punta**, sobre el mismo puerto que REST.
 - **Zitadel**: JWT firmados con la PKI de prueba de `testdata/pki/`.
 

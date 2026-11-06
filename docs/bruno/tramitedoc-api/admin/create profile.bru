@@ -1,0 +1,31 @@
+meta {
+  name: create profile
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{BASE_URL}}/api/admin/profiles
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "key_id": "{{KEY_ID}}",
+    "name": "Resoluciones",
+    "signature_level": "T",
+    "reason": "Soy el autor del documento",
+    "cargo": "Gerente General",
+    "lugar": "Ayacucho, Perú",
+    "page_mode": "last",
+    "stamp_x": 0,
+    "stamp_y": 0,
+    "visto_bueno": false
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

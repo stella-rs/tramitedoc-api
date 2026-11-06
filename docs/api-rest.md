@@ -48,6 +48,12 @@ Por capas, como viper; cada capa pisa a la anterior:
 
 Los secretos (`DATABASE_URL`, credenciales) van en variables de entorno, no en los TOML.
 
+CORS (para la consola web de administración, `tramitedoc-gui`): `server.cors_origins` lista los
+orígenes permitidos, p. ej. `TRAMITEDOC__SERVER__CORS_ORIGINS=https://consola.ejemplo.gob.pe,http://localhost:5173`.
+Vacía (por defecto) no agrega cabeceras CORS; `*` permite cualquier origen. Se permiten
+`GET`/`POST`/`PATCH`/`DELETE`/`OPTIONS` con las cabeceras `Authorization` y `Content-Type`, y el
+navegador puede leer `x-request-id`, `content-disposition`, `x-filename` y `x-pages-stamped`.
+
 Logs: `log.format = "json"` (por defecto) escribe un objeto JSON por línea, al estilo zerolog, con
 `timestamp`, `level`, `message`, `target`, los campos del evento y el span de la petición
 (`request_id`, `method`, `path`); al terminar cada petición se registra `status` y `latency_ms`.
@@ -163,8 +169,12 @@ curl -X POST https://api.firma.regionayacucho.gob.pe/api/sign \
 | `pages`          | int[]   |     | `[]`               | Páginas específicas (base 1) cuando `page_mode` es `"list"`.         |
 | `stamp_x`        | float   |     | `0.0`              | Posición X del sello (0–1, relativo al ancho). `0.0` usa el default. |
 | `stamp_y`        | float   |     | `0.0`              | Posición Y del sello (0–1, relativo al alto). `0.0` usa el default.  |
+| `profile_id`     | string  |     | —                  | UUID de un [perfil de firma](#perfiles-de-firma) global o de la key. |
 
 \* Se requiere `pfx_url` **o** `certificate_id`.
+
+Con `profile_id`, los campos que la petición deja vacíos (o en `0`/`false`) toman el valor del
+perfil; lo que trae la petición siempre manda. Ver [Perfiles de firma](#perfiles-de-firma).
 
 **Respuesta exitosa — `200 OK`:**
 
@@ -476,6 +486,107 @@ GET /api/admin/audit?limit=50&offset=0
 
 ---
 
+## Perfiles de firma
+
+Modelo "agente automatizado" de Firma Perú: **una credencial (API key) por sistema** y, por
+separado, los **parámetros de firma** que el administrador guarda como perfiles. El sistema solo
+envía `profile_id` en `POST /api/sign` o `POST /api/sign-membrete`; el perfil completa los campos
+que la petición deja vacíos y fija el nivel de firma.
+
+- `key_id = null` → perfil **global**, usable por cualquier key. Si no, solo lo usa esa key
+  (otra key recibe `403 El perfil de firma no pertenece a esta API key`).
+- El nombre es único por key (y entre los globales).
+- Precedencia al firmar: petición > perfil > configuración del servidor (`signing.*`).
+- En `sign-membrete` el perfil no aporta posición, páginas ni visto bueno (el membrete no los usa).
+- gRPC (`SigningService.Sign`) todavía no acepta perfiles: los protos de `tramitedoc.v1` no tienen
+  ese campo.
+
+### Correspondencia con los parámetros de Firma Perú
+
+| Firma Perú              | Perfil                 | Notas                                                                   |
+| ----------------------- | ---------------------- | ----------------------------------------------------------------------- |
+| `signatureLevel`        | `signature_level`      | `B`, `T` o `LT` (PAdES baseline).                                       |
+| `webTsa`                | `tsa_url`              | Vacío = `signing.tsa_url` del servidor.                                 |
+| `signatureReason`       | `reason`               | Motivo (`motivo` de la petición).                                       |
+| `stampPage`             | `page_mode` + `pages`  | `first`, `last`, `all` o `list` con páginas base 1.                     |
+| `positionx`/`positiony` | `stamp_x`/`stamp_y`    | Fracciones de la página (0–1), no puntos; `0,0` = posición por defecto. |
+| `role`                  | `cargo`                | Cargo en el sello.                                                      |
+| `imageToStamp`          | `logo_url`             | Logo PNG del sello (por URL).                                           |
+| —                       | `lugar`, `visto_bueno` | Propios del sello de Tramitedoc.                                        |
+
+Niveles: `B` firma sin sello de tiempo; `T` agrega sello de tiempo (PAdES-B-T); `LT` además
+incrusta cadenas y revocación (PAdES-B-LT) **si** el servidor tiene `signing.ltv = true` y la
+información de validación está completa (si no, se entrega B-T). `T` y `LT` requieren TSA: la del
+perfil o la del servidor.
+
+**No soportado** (el motor de firma no lo implementa): `LTA` (se rechaza con 422; el nivel de largo
+plazo disponible es `LT`), `signatureStyle`, `stampTextSize`, `stampWordWrap`,
+`certificationSignature` y las firmas XAdES/CAdES (solo PAdES).
+
+### Formato
+
+```json
+{
+  "id": "uuid",
+  "key_id": "uuid o null",
+  "name": "Resoluciones",
+  "signature_level": "T",
+  "tsa_url": "",
+  "reason": "Soy el autor del documento",
+  "cargo": "Gerente General",
+  "lugar": "Ayacucho, Perú",
+  "page_mode": "last",
+  "pages": [],
+  "stamp_x": 0.0,
+  "stamp_y": 0.0,
+  "visto_bueno": false,
+  "logo_url": "",
+  "created_at": "2026-11-06T14:40:02.123456+00:00",
+  "updated_at": "2026-11-06T14:40:02.123456+00:00"
+}
+```
+
+Todos los endpoints requieren el JWT de administrador (como `/api/admin/keys`).
+
+### `GET /api/admin/profiles`
+
+`?key_id=<uuid>` (perfiles de esa key), `?key_id=global` (solo globales) o sin filtro (todos).
+Más recientes primero.
+
+**Respuesta:** `{"profiles": [ … ], "total": 1}`.
+
+### `POST /api/admin/profiles`
+
+| Campo                        | Tipo    | Req | Default | Validación                                                    |
+| ---------------------------- | ------- | --- | ------- | ------------------------------------------------------------- |
+| `name`                       | string  | ✓   | —       | No vacío; único por key.                                      |
+| `key_id`                     | string  |     | `null`  | UUID de una key activa (`404` si no existe); `null` = global. |
+| `signature_level`            | string  |     | `"B"`   | `B`, `T` o `LT`.                                              |
+| `tsa_url`                    | string  |     | `""`    | Con `T`/`LT` es obligatoria si el servidor no tiene TSA.      |
+| `reason`                     | string  |     | `""`    | Vacío = `"Firma Digital"` al firmar.                          |
+| `cargo`, `lugar`, `logo_url` | string  |     | `""`    |                                                               |
+| `page_mode`                  | string  |     | `"all"` | `first`, `last`, `all`, `list`.                               |
+| `pages`                      | int[]   |     | `[]`    | Con `list`, al menos una; todas `>= 1`.                       |
+| `stamp_x`, `stamp_y`         | float   |     | `0.0`   | Entre 0 y 1.                                                  |
+| `visto_bueno`                | boolean |     | `false` |                                                               |
+
+**Respuesta — `201 Created`:** el perfil.
+
+### `GET /api/admin/profiles/{profile_id}`
+
+El perfil, o `404 Perfil de firma no encontrado`.
+
+### `PATCH /api/admin/profiles/{profile_id}`
+
+Mismos campos que al crear, todos opcionales: solo cambian los presentes (`"key_id": null` lo
+vuelve global). El resultado completo se valida otra vez. **Respuesta:** el perfil actualizado.
+
+### `DELETE /api/admin/profiles/{profile_id}`
+
+**Respuesta — `204 No Content`.** Al eliminar una key de la base, sus perfiles se eliminan con ella.
+
+---
+
 ## Códigos de error
 
 | HTTP | `detail`                                                                     | Causa                                                                        |
@@ -485,6 +596,9 @@ GET /api/admin/audit?limit=50&offset=0
 | 403  | `La key requiere validación de dominio pero pfx_url no tiene dominio válido` | `check_domains=true` pero el `pfx_url` no tiene un dominio parseable.        |
 | 404  | `Key no encontrada`                                                          | El `key_id` no existe.                                                       |
 | 409  | `No se puede modificar una key revocada`                                     | Intentar actualizar/agregar dominio a una key inactiva.                      |
+| 403  | `El perfil de firma no pertenece a esta API key`                             | `profile_id` de otra key.                                                    |
+| 404  | `Perfil de firma no encontrado`                                              | `profile_id` inexistente (al firmar o en `/api/admin/profiles/*`).           |
+| 409  | `Ya existe un perfil de firma llamado …`                                     | Nombre de perfil repetido para la misma key (o entre los globales).          |
 | 422  | detalle de validación                                                        | Body inválido (campos faltantes o mal formateados).                          |
 | 500  | mensaje del error                                                            | Error en la firma (PFX inválido, PDF corrupto, timeout, etc.).               |
 

@@ -1,0 +1,16 @@
+meta {
+  name: list profiles
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{BASE_URL}}/api/admin/profiles?key_id={{KEY_ID}}
+  body: none
+  auth: inherit
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

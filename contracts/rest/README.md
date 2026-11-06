@@ -61,3 +61,6 @@ Otras diferencias que la sesión no cubre:
 - `LOGO_URL` y `TSA_URL` del entorno sí se aplican (la 1.x no los usaba en REST).
 - Los dominios permitidos se guardan en minúsculas.
 - `limit`/`offset` negativos en la auditoría son 422 (en la 1.x, error de PostgreSQL).
+- **Agregados de la 2.x** que la sesión no usa: perfiles de firma (`/api/admin/profiles*` y el
+  campo opcional `profile_id` en `/api/sign*`) y CORS (`server.cors_origins`, vacío por defecto).
+  Sin `profile_id` la firma es idéntica; `motivo`/`page_mode` en `null` cuentan como ausentes.
