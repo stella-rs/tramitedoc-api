@@ -1,6 +1,7 @@
-//! Server-mode REST API compatible with 1.x FastAPI (contract in `contracts/rest/session.json`); API key auth, Zitadel `admin` JWT for `/api/admin/*`.
+//! Server-mode REST API compatible with 1.x FastAPI (contract in `contracts/rest/session.json`); API key auth, Zitadel `admin` JWT for `/api/admin/*` (keys, audit, signing profiles).
 
 mod admin;
+mod admin_profiles;
 mod certificates;
 mod error;
 mod extract;
@@ -60,6 +61,16 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
             delete(admin::remove_domain),
         )
         .route("/api/admin/audit", get(admin::audit))
+        .route(
+            "/api/admin/profiles",
+            post(admin_profiles::create_profile).get(admin_profiles::list_profiles),
+        )
+        .route(
+            "/api/admin/profiles/{profile_id}",
+            get(admin_profiles::get_profile)
+                .patch(admin_profiles::update_profile)
+                .delete(admin_profiles::delete_profile),
+        )
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "Not Found") })
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(api)

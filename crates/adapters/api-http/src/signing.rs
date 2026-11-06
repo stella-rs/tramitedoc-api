@@ -9,18 +9,11 @@ use serde::Deserialize;
 use serde_json::Value;
 use td_application::{SignKind, SignOptions};
 
+use crate::admin_profiles::uuid_at;
 use crate::error::{Mapping, map};
 use crate::extract::*;
 use crate::format::{content_disposition, quote};
 use crate::{Api, ApiError, ApiResult, St};
-
-fn default_motivo() -> String {
-    "Firma Digital".into()
-}
-
-fn default_page_mode() -> String {
-    "all".into()
-}
 
 /// `SignBody` from 1.x `api/routes/sign.py`.
 #[derive(Deserialize)]
@@ -39,8 +32,9 @@ struct SignBody {
     cargo: String,
     #[serde(default)]
     ruc: String,
-    #[serde(default = "default_motivo")]
-    motivo: String,
+    /// Absent: "Firma Digital" (or the profile's reason).
+    #[serde(default)]
+    motivo: Option<String>,
     #[serde(default)]
     lugar: String,
     #[serde(default)]
@@ -57,8 +51,9 @@ struct SignBody {
     visto_bueno: bool,
     #[serde(default, deserialize_with = "lax_i64")]
     vb_orden: i64,
-    #[serde(default = "default_page_mode")]
-    page_mode: String,
+    /// Absent: "all" (or the profile's).
+    #[serde(default)]
+    page_mode: Option<String>,
     #[serde(default, deserialize_with = "lax_int_list")]
     pages: Vec<i64>,
     #[serde(default, deserialize_with = "lax_bool")]
@@ -67,6 +62,9 @@ struct SignBody {
     nombre_doc: String,
     #[serde(default)]
     lugar_y_fecha: String,
+    /// Signing profile (2.x): defaults for the fields left empty, and the signature level.
+    #[serde(default)]
+    profile_id: Option<String>,
 }
 
 impl Body for SignBody {
@@ -74,8 +72,12 @@ impl Body for SignBody {
 }
 
 impl SignBody {
-    fn options(self, kind: SignKind) -> SignOptions {
+    /// With a profile, absent `motivo`/`page_mode` stay empty for the profile to fill.
+    fn options(self, kind: SignKind, profiled: bool) -> SignOptions {
         let document = kind == SignKind::Document;
+        let or = |v: Option<String>, default: &str| {
+            v.unwrap_or_else(|| if profiled { "" } else { default }.into())
+        };
         SignOptions {
             url: self.url,
             filename: self.filename,
@@ -85,7 +87,7 @@ impl SignBody {
             pfx_password: self.pfx_password,
             cargo: self.cargo,
             ruc: self.ruc,
-            motivo: self.motivo,
+            motivo: or(self.motivo, "Firma Digital"),
             lugar: self.lugar,
             logo_url: self.logo_url,
             // 1.x `SignMembreteBody` has none of these fields.
@@ -98,7 +100,7 @@ impl SignBody {
                 0
             },
             page_mode: if document {
-                self.page_mode
+                or(self.page_mode, "all")
             } else {
                 "all".into()
             },
@@ -117,10 +119,19 @@ async fn sign(api: &Api, token: &str, kind: SignKind, raw: RawJson) -> ApiResult
         .authenticate(token)
         .await
         .map_err(|e| map(e, Mapping::Signing))?;
-    let body: SignBody = raw.parse()?;
+    let mut body: SignBody = raw.parse()?;
+    let profile = match body.profile_id.take().filter(|s| !s.trim().is_empty()) {
+        None => None,
+        Some(raw_id) => {
+            let id = uuid_at(raw_id.trim(), ["body", "profile_id"])?;
+            let p = api.server.profile_for(&key, &id).await;
+            Some(p.map_err(|e| map(e, Mapping::Admin))?)
+        }
+    };
+    let opts = body.options(kind, profile.is_some());
     let signed = api
         .server
-        .sign(&key, kind, &body.options(kind))
+        .sign_with_profile(&key, kind, &opts, profile.as_ref())
         .await
         .map_err(|e| map(e, Mapping::Signing))?;
     let header = |v: String| {

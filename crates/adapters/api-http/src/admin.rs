@@ -15,7 +15,7 @@ use crate::extract::*;
 use crate::format::{iso_micros, parse_iso};
 use crate::{Api, ApiError, ApiResult, St};
 
-async fn admin(api: &Api, token: &str) -> ApiResult<()> {
+pub(crate) async fn admin(api: &Api, token: &str) -> ApiResult<()> {
     api.server
         .admin(token)
         .await

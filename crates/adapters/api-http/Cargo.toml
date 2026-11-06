@@ -1,6 +1,6 @@
 [package]
 name = "api-http"
-description = "Inbound: REST API (axum), compatible with the 1.x FastAPI one"
+description = "Inbound: REST API (axum), compatible with the 1.x FastAPI one, plus signing profiles"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
