@@ -152,26 +152,36 @@ fn profile_fills_only_empty_fields() {
     );
 }
 
-#[tokio::test]
-async fn memory_profiles_round_trip() {
+/// The in-memory repository's futures are already ready: one poll resolves them.
+fn now<F: std::future::IntoFuture>(f: F) -> F::Output {
+    let mut f = std::pin::pin!(f.into_future());
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    match f.as_mut().poll(&mut cx) {
+        std::task::Poll::Ready(v) => v,
+        std::task::Poll::Pending => panic!("futuro pendiente"),
+    }
+}
+
+#[test]
+fn memory_profiles_round_trip() {
     let repo = MemoryProfiles::default();
     let mut n = new_profile();
     validate_profile(&mut n, "").unwrap();
-    let a = repo.insert(n.clone()).await.unwrap();
+    let a = now(repo.insert(n.clone())).unwrap();
     assert!(matches!(
-        repo.insert(n.clone()).await,
+        now(repo.insert(n.clone())),
         Err(DomainError::Conflict(_))
     ));
     let mut other = n.clone();
     other.api_key_id = Some("k".into());
-    repo.insert(other).await.unwrap();
-    assert_eq!(repo.list(None).await.unwrap().len(), 2);
-    assert_eq!(repo.list(Some(None)).await.unwrap(), vec![a.clone()]);
-    assert_eq!(repo.list(Some(Some("k"))).await.unwrap().len(), 1);
+    now(repo.insert(other)).unwrap();
+    assert_eq!(now(repo.list(None)).unwrap().len(), 2);
+    assert_eq!(now(repo.list(Some(None))).unwrap(), vec![a.clone()]);
+    assert_eq!(now(repo.list(Some(Some("k")))).unwrap().len(), 1);
     n.cargo = "Otro".into();
-    let u = repo.update(&a.id, &n).await.unwrap().unwrap();
+    let u = now(repo.update(&a.id, &n)).unwrap().unwrap();
     assert_eq!((u.cargo.as_str(), u.created_at), ("Otro", a.created_at));
-    assert!(repo.delete(&a.id).await.unwrap());
-    assert!(!repo.delete(&a.id).await.unwrap());
-    assert!(repo.get(&a.id).await.unwrap().is_none());
+    assert!(now(repo.delete(&a.id)).unwrap());
+    assert!(!now(repo.delete(&a.id)).unwrap());
+    assert!(now(repo.get(&a.id)).unwrap().is_none());
 }
