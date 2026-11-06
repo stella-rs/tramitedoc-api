@@ -10,6 +10,7 @@
   `LTA`, XAdES/CAdES y los estilos de sello de Firma Perú no están soportados.
 - **CORS** configurable para la consola web (`server.cors_origins`,
   `TRAMITEDOC__SERVER__CORS_ORIGINS`); vacío por defecto.
+- La "Ubicación" de las firmas dice `Firma <versión>` en lugar de `Firma GRA <versión>` (motor de `tramitedoc-agent`).
 - gRPC sigue sin perfiles (los protos `tramitedoc.v1` no tienen el campo).
 
 ## 2.0.0-beta.1

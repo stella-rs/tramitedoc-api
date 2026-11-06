@@ -231,7 +231,9 @@ async fn rest_session_matches_python_api() {
             "headers": norm.value(&Value::Object(headers), ""),
             "body": norm.value(&body, ""),
         });
-        let mut want = want.clone();
+        // Captured from 1.x as "Firma GRA"; 2.x renamed the product in the "Ubicación" field.
+        let mut want: Value =
+            serde_json::from_str(&want.to_string().replace("Firma GRA ", "Firma ")).unwrap();
         // FastAPI sends `content-type: application/json` on bodiless 204s.
         if status == 204 {
             for v in [&mut got, &mut want] {
