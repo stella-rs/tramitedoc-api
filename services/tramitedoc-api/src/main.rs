@@ -28,9 +28,8 @@ fn server_use_cases(settings: &Settings, db: Postgres) -> Result<ServerUseCases,
     let z = &settings.zitadel;
     let deps = ApiDeps {
         keys: db.clone(),
-        audit: db,
-        // Stored in PostgreSQL in the next step.
-        profiles: Arc::new(api_application::memory::MemoryProfiles::default()),
+        audit: db.clone(),
+        profiles: db,
         admins: Arc::new(
             ZitadelVerifier::new(ZitadelConfig {
                 issuer: z.issuer.clone(),

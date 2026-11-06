@@ -1,4 +1,4 @@
-//! API keys, domains and audit on the 1.x PostgreSQL schema (idempotent migrations); runtime queries, no DB to build.
+//! API keys, domains, audit and signing profiles on the 1.x PostgreSQL schema (idempotent migrations); runtime queries, no DB to build.
 
 use std::time::Duration;
 
@@ -9,19 +9,21 @@ use chrono::{DateTime, Utc};
 use sqlx::postgres::{PgPool, PgPoolOptions, PgRow};
 use sqlx::{Row, migrate::Migrator};
 
+mod profiles;
+
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
-/// PostgreSQL connection (implements [`ApiKeyRepository`] and [`AuditLog`]).
+/// PostgreSQL connection (implements [`ApiKeyRepository`], [`AuditLog`] and [`SigningProfileRepository`]).
 #[derive(Clone)]
 pub struct Postgres {
     pool: PgPool,
 }
 
-fn db(e: sqlx::Error) -> DomainError {
+pub(crate) fn db(e: sqlx::Error) -> DomainError {
     DomainError::internal(format!("base de datos: {e}"))
 }
 
-fn micros(t: DateTime<Utc>) -> Micros {
+pub(crate) fn micros(t: DateTime<Utc>) -> Micros {
     t.timestamp_micros()
 }
 

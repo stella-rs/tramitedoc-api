@@ -48,15 +48,17 @@ async fn postgres_repository() {
     assert!(found.is_active && !found.check_domains && found.expires_at.is_none());
 
     // Creation with options (1.x ignored them).
-    let k = pg
-        .insert(NewApiKey {
+    let k = ApiKeyRepository::insert(
+        &pg,
+        NewApiKey {
             name: "SGD".into(),
             key_hash: "h1".into(),
             check_domains: true,
             expires_at: Some(4_102_444_800_000_000), // 2100-01-01
-        })
-        .await
-        .unwrap();
+        },
+    )
+    .await
+    .unwrap();
     assert!(k.check_domains);
     assert_eq!(k.expires_at, Some(4_102_444_800_000_000));
     assert!(k.last_used_at.is_none());
@@ -67,10 +69,18 @@ async fn postgres_repository() {
     );
 
     pg.touch(&k.id).await.unwrap();
-    assert!(pg.get(&k.id).await.unwrap().unwrap().last_used_at.is_some());
+    assert!(
+        ApiKeyRepository::get(&pg, &k.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .last_used_at
+            .is_some()
+    );
 
     // Partial update and removing the expiration.
-    pg.update(
+    ApiKeyRepository::update(
+        &pg,
         &k.id,
         &ApiKeyUpdate {
             name: Some("SGD v2".into()),
@@ -79,12 +89,13 @@ async fn postgres_repository() {
     )
     .await
     .unwrap();
-    let got = pg.get(&k.id).await.unwrap().unwrap();
+    let got = ApiKeyRepository::get(&pg, &k.id).await.unwrap().unwrap();
     assert_eq!(
         (got.name.as_str(), got.check_domains, got.expires_at),
         ("SGD v2", true, Some(4_102_444_800_000_000))
     );
-    pg.update(
+    ApiKeyRepository::update(
+        &pg,
         &k.id,
         &ApiKeyUpdate {
             expires_at: Some(None),
@@ -94,7 +105,7 @@ async fn postgres_repository() {
     )
     .await
     .unwrap();
-    let got = pg.get(&k.id).await.unwrap().unwrap();
+    let got = ApiKeyRepository::get(&pg, &k.id).await.unwrap().unwrap();
     assert_eq!((got.check_domains, got.expires_at), (false, None));
 
     // Domains: own, duplicate and global.
@@ -139,12 +150,130 @@ async fn postgres_repository() {
     // Revoke only once.
     assert!(pg.revoke(&k.id).await.unwrap());
     assert!(!pg.revoke(&k.id).await.unwrap());
-    assert!(!pg.get(&k.id).await.unwrap().unwrap().is_active);
     assert!(
-        pg.get("00000000-0000-0000-0000-000000000000")
+        !ApiKeyRepository::get(&pg, &k.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .is_active
+    );
+    assert!(
+        ApiKeyRepository::get(&pg, "00000000-0000-0000-0000-000000000000")
             .await
             .unwrap()
             .is_none()
     );
+
+    profiles(&pg, &k.id).await;
     pg.close().await;
+}
+
+fn profile(key: Option<&str>, name: &str) -> NewSigningProfile {
+    NewSigningProfile {
+        api_key_id: key.map(Into::into),
+        name: name.into(),
+        signature_level: "LT".into(),
+        tsa_url: "http://tsa.test".into(),
+        reason: "Soy el autor".into(),
+        cargo: "Gerente".into(),
+        lugar: "Ayacucho".into(),
+        page_mode: "list".into(),
+        pages: vec![1, 3],
+        stamp_x: 0.25,
+        stamp_y: 0.75,
+        visto_bueno: true,
+        logo_url: String::new(),
+    }
+}
+
+/// Signing profiles: round trip, unique names per key (and among globals), filters and cascade.
+async fn profiles(pg: &Postgres, key: &str) {
+    let own = SigningProfileRepository::insert(pg, profile(Some(key), "Resoluciones"))
+        .await
+        .unwrap();
+    assert_eq!(own.api_key_id.as_deref(), Some(key));
+    assert_eq!(
+        (own.pages.clone(), own.stamp_x, own.stamp_y),
+        (vec![1, 3], 0.25, 0.75)
+    );
+    assert!(own.visto_bueno && own.created_at == own.updated_at);
+    let dup = SigningProfileRepository::insert(pg, profile(Some(key), "Resoluciones")).await;
+    assert!(matches!(dup, Err(DomainError::Conflict(_))), "{dup:?}");
+    let global = SigningProfileRepository::insert(pg, profile(None, "Resoluciones"))
+        .await
+        .unwrap();
+    let dup = SigningProfileRepository::insert(pg, profile(None, "Resoluciones")).await;
+    assert!(
+        matches!(dup, Err(DomainError::Conflict(_))),
+        "globales únicos"
+    );
+    let missing = profile(Some("00000000-0000-0000-0000-000000000000"), "X");
+    let err = SigningProfileRepository::insert(pg, missing).await;
+    assert!(matches!(err, Err(DomainError::NotFound(_))), "{err:?}");
+
+    assert_eq!(
+        SigningProfileRepository::list(pg, None)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+    let globals = SigningProfileRepository::list(pg, Some(None))
+        .await
+        .unwrap();
+    assert_eq!(globals, vec![global.clone()]);
+    let mine = SigningProfileRepository::list(pg, Some(Some(key)))
+        .await
+        .unwrap();
+    assert_eq!(mine, vec![own.clone()]);
+    assert_eq!(
+        SigningProfileRepository::get(pg, &own.id).await.unwrap(),
+        Some(own.clone())
+    );
+
+    let mut changed = NewSigningProfile::from(own.clone());
+    changed.signature_level = "B".into();
+    changed.pages = vec![];
+    changed.page_mode = "last".into();
+    let updated = SigningProfileRepository::update(pg, &own.id, &changed)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (updated.signature_level.as_str(), updated.page_mode.as_str()),
+        ("B", "last")
+    );
+    assert!(updated.pages.is_empty() && updated.updated_at >= own.updated_at);
+    assert_eq!(updated.created_at, own.created_at);
+    let none =
+        SigningProfileRepository::update(pg, "00000000-0000-0000-0000-000000000000", &changed);
+    assert!(none.await.unwrap().is_none());
+
+    assert!(
+        SigningProfileRepository::delete(pg, &global.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !SigningProfileRepository::delete(pg, &global.id)
+            .await
+            .unwrap()
+    );
+    // Deleting the key deletes its profiles.
+    sqlx::query("DELETE FROM sign_audit WHERE api_key_id = $1::uuid")
+        .bind(key)
+        .execute(pg.pool())
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM api_keys WHERE id = $1::uuid")
+        .bind(key)
+        .execute(pg.pool())
+        .await
+        .unwrap();
+    assert!(
+        SigningProfileRepository::get(pg, &own.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }

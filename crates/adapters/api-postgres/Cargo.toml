@@ -1,6 +1,6 @@
 [package]
 name = "api-postgres"
-description = "Outbound: API keys, allowed domains and audit in PostgreSQL (sqlx, same schema as 1.x)"
+description = "Outbound: API keys, allowed domains, audit and signing profiles in PostgreSQL (sqlx, 1.x schema + additions)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
