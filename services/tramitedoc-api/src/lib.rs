@@ -1,6 +1,7 @@
 //! Composition root: wires the adapters into the use cases and serves 1.x-compatible REST and gRPC (`tramitedoc.v1`) on the same port.
 
 pub mod config;
+pub mod cors;
 pub mod telemetry;
 
 use std::path::PathBuf;
@@ -115,8 +116,8 @@ pub const GRPC_SERVICES: [&str; 6] = [
     "grpc.reflection.v1.ServerReflection",
 ];
 
-/// REST (`/api/*`) + gRPC mounted by service prefix (not `merge`) so any other route keeps the REST JSON 404.
-pub async fn app(server: ServerUseCases) -> axum::Router {
+/// REST (`/api/*`) + gRPC mounted by service prefix (not `merge`) so any other route keeps the REST JSON 404; CORS for `cors_origins` (`server.cors_origins`).
+pub async fn app(server: ServerUseCases, cors_origins: &[String]) -> axum::Router {
     let grpc = api_grpc::api_routes(server.clone(), VERSION)
         .await
         .into_axum_router();
@@ -127,5 +128,5 @@ pub async fn app(server: ServerUseCases) -> axum::Router {
             grpc.clone().into_service(),
         );
     }
-    telemetry::layer(app)
+    telemetry::layer(cors::layer(app, cors_origins))
 }

@@ -23,6 +23,8 @@ pub struct Settings {
 pub struct Server {
     pub host: String,
     pub port: u16,
+    /// Browser origins allowed by CORS (e.g. the admin console); empty = no CORS headers, `*` = any.
+    pub cors_origins: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -94,17 +96,21 @@ impl Settings {
         builder
             .add_source(File::with_name(&format!("{dir}/local")).required(false))
             .add_source(LegacyEnv)
-            .add_source(
-                Environment::with_prefix("TRAMITEDOC")
-                    .prefix_separator("__")
-                    .separator("__")
-                    .list_separator(",")
-                    .with_list_parse_key("signing.trust_anchors")
-                    .try_parsing(true),
-            )
+            .add_source(environment())
             .build()?
             .try_deserialize()
     }
+}
+
+/// `TRAMITEDOC__SECTION__KEY`; lists are comma-separated.
+fn environment() -> Environment {
+    Environment::with_prefix("TRAMITEDOC")
+        .prefix_separator("__")
+        .separator("__")
+        .list_separator(",")
+        .with_list_parse_key("signing.trust_anchors")
+        .with_list_parse_key("server.cors_origins")
+        .try_parsing(true)
 }
 
 impl Default for Settings {
@@ -131,6 +137,7 @@ fn defaults(
 ) -> Result<config::ConfigBuilder<config::builder::DefaultState>, ConfigError> {
     b.set_default("server.host", "0.0.0.0")?
         .set_default("server.port", 8000)?
+        .set_default("server.cors_origins", Vec::<String>::new())?
         .set_default("log.level", "info")?
         .set_default("log.format", "json")?
         .set_default("database.url", "")?
@@ -228,5 +235,25 @@ mod tests {
         assert_eq!(s.signing.tsl_url, DEFAULT_TSL_URL);
         assert!(s.database.auto_migrate && s.signing.ltv && s.signing.validation_online);
         assert!(s.signing.trust_anchors.is_empty());
+        assert!(s.server.cors_origins.is_empty());
+    }
+
+    #[test]
+    fn cors_origins_from_env_list() {
+        let vars = HashMap::from([(
+            "TRAMITEDOC__SERVER__CORS_ORIGINS".to_string(),
+            "https://console.test,http://localhost:5173".to_string(),
+        )]);
+        let s: Settings = defaults(Config::builder())
+            .unwrap()
+            .add_source(environment().source(Some(vars)))
+            .build()
+            .unwrap()
+            .try_deserialize()
+            .unwrap();
+        assert_eq!(
+            s.server.cors_origins,
+            ["https://console.test", "http://localhost:5173"]
+        );
     }
 }

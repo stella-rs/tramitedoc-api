@@ -113,7 +113,7 @@ async fn serve(settings: &Settings, db: Postgres) -> Result<(), String> {
         .await
         .map_err(|e| format!("No se pudo escuchar en {listen}: {e}"))?;
     tracing::info!(version = VERSION, %listen, "Tramitedoc API iniciada (REST + gRPC)");
-    axum::serve(listener, app(server).await)
+    axum::serve(listener, app(server, &settings.server.cors_origins).await)
         .with_graceful_shutdown(shutdown())
         .await
         .map_err(|e| e.to_string())?;

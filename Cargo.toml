@@ -51,7 +51,7 @@ base64 = "0.22"
 # Runtime, HTTP and gRPC
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "signal", "sync", "io-util"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "matched-path"] }
-tower-http = { version = "0.6", features = ["trace", "request-id", "util"] }
+tower-http = { version = "0.6", features = ["trace", "request-id", "util", "cors"] }
 tonic = "0.14"
 tonic-health = "0.14"
 tonic-reflection = "0.14"

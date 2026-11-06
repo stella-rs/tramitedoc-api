@@ -163,9 +163,14 @@ pub fn test_server(keys: Arc<MemoryKeys>) -> ServerUseCases {
 
 /// Starts the app (REST + gRPC) on a free port.
 pub async fn spawn(server: ServerUseCases) -> String {
+    spawn_with_cors(server, &[]).await
+}
+
+/// Like [`spawn`], allowing `origins` by CORS.
+pub async fn spawn_with_cors(server: ServerUseCases, origins: &[String]) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = tramitedoc_api::app(server).await;
+    let app = tramitedoc_api::app(server, origins).await;
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     format!("http://{addr}")
 }

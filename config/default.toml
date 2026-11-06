@@ -5,6 +5,9 @@
 [server]
 host = "0.0.0.0"
 port = 8000
+# Browser origins allowed by CORS (e.g. the tramitedoc-gui admin console); empty = no CORS headers,
+# ["*"] = any origin. Env: TRAMITEDOC__SERVER__CORS_ORIGINS=https://consola.example,http://localhost:5173
+cors_origins = []
 
 [log]
 # tracing filter: "info", "debug" or directives such as "info,api_http=debug".
