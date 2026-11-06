@@ -47,16 +47,19 @@ pub fn url_host(url: &str) -> Option<String> {
 
 /// Textual UUID (`8-4-4-4-12` hex), as the `uuid` column requires.
 pub fn check_key_id(id: &str) -> Result<()> {
-    let ok = id.len() == 36
-        && id.char_indices().all(|(i, c)| match i {
-            8 | 13 | 18 | 23 => c == '-',
-            _ => c.is_ascii_hexdigit(),
-        });
-    if ok {
+    if is_uuid(id) {
         Ok(())
     } else {
         Err(DomainError::invalid(format!(
             "id de API key inválido: {id:?}"
         )))
     }
+}
+
+pub(super) fn is_uuid(id: &str) -> bool {
+    id.len() == 36
+        && id.char_indices().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_hexdigit(),
+        })
 }

@@ -1,6 +1,6 @@
 [package]
 name = "api-application"
-description = "Server use cases: authenticate API keys, sign/validate with audit, administer keys and domains"
+description = "Server use cases: authenticate API keys, sign/validate with audit, administer keys, domains and signing profiles"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

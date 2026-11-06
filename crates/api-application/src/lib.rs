@@ -1,8 +1,10 @@
-//! Server use cases (1.x REST API rules): API keys, allowed domains, signing with audit and key administration; new keys honour `check_domains`/`expires_at` and everything stays in memory.
+//! Server use cases (1.x REST API rules): API keys, allowed domains, signing profiles, signing with audit and key administration; new keys honour `check_domains`/`expires_at` and everything stays in memory.
 
 use std::sync::Arc;
 
-use api_domain::{AdminAuthenticator, ApiKeyRepository, AuditLog, Micros};
+use api_domain::{
+    AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SigningProfileRepository,
+};
 use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
 use td_application::{SigningUseCases, ValidationUseCases};
@@ -11,8 +13,13 @@ mod admin;
 mod client;
 mod keys;
 pub mod memory;
+mod profiles;
 
 pub use keys::{INVALID_KEY, KEY_PREFIX, check_key_id, generate_key, hash_key, url_host};
+pub use profiles::{
+    PAGE_MODES, SIGNATURE_LEVELS, apply_profile, check_profile_id, signing_for_level,
+    validate_profile,
+};
 
 /// Source of a document on the server.
 #[derive(Debug, Clone)]
@@ -57,6 +64,8 @@ pub struct PfxDetails {
 pub struct ServerUseCases {
     pub keys: Arc<dyn ApiKeyRepository>,
     pub audit: Arc<dyn AuditLog>,
+    /// Signing profiles that admins manage and keys reference when signing.
+    pub profiles: Arc<dyn SigningProfileRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
     /// Configured with [`Storage::Memory`](td_application::Storage::Memory).
     pub signing: SigningUseCases,
@@ -74,5 +83,7 @@ impl ServerUseCases {
     }
 }
 
+#[cfg(test)]
+mod profile_tests;
 #[cfg(test)]
 mod tests;

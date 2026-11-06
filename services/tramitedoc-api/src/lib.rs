@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use api_application::ServerUseCases;
-use api_domain::{AdminAuthenticator, ApiKeyRepository, AuditLog};
+use api_domain::{AdminAuthenticator, ApiKeyRepository, AuditLog, SigningProfileRepository};
 use td_application::{
     CertificateUseCases, SigningConfig, SigningUseCases, Storage, ValidationUseCases,
 };
@@ -24,6 +24,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub struct ApiDeps {
     pub keys: Arc<dyn ApiKeyRepository>,
     pub audit: Arc<dyn AuditLog>,
+    pub profiles: Arc<dyn SigningProfileRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
     pub downloader: Arc<dyn Downloader>,
     pub trust: Arc<dyn TrustList>,
@@ -93,6 +94,7 @@ pub fn use_cases(settings: &Settings, deps: ApiDeps, agent_version: &str) -> Ser
     ServerUseCases {
         keys: deps.keys,
         audit: deps.audit,
+        profiles: deps.profiles,
         admins: deps.admins,
         signing,
         validation,

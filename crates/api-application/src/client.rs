@@ -1,12 +1,13 @@
 //! Client-facing server operations: API key authentication, domain checks, signing and reading documents.
 
-use api_domain::{ApiKey, AuditAction, NewAuditEntry};
+use api_domain::{ApiKey, AuditAction, NewAuditEntry, SigningProfile};
 use sha2::{Digest, Sha256};
 use td_domain::{DomainError, Result};
 use td_x509::ParsedCert;
 use tracing::{info, warn};
 
 use super::keys::{INVALID_KEY, hash_key, hex, url_host};
+use super::profiles::{apply_profile, signing_for_level};
 use super::{CertificateStatus, Document, PfxDetails, ServerUseCases};
 use td_application::signatures::{self, SignatureListing};
 use td_application::{SignKind, SignOptions, SignedDocument, Storage, ValidatedSignature};
@@ -50,9 +51,37 @@ impl ServerUseCases {
         kind: SignKind,
         opts: &SignOptions,
     ) -> Result<SignedDocument> {
+        self.sign_with_profile(key, kind, opts, None).await
+    }
+
+    /// Like [`sign`](Self::sign), with a profile (from [`profile_for`](Self::profile_for)) supplying defaults and the level.
+    pub async fn sign_with_profile(
+        &self,
+        key: &ApiKey,
+        kind: SignKind,
+        opts: &SignOptions,
+        profile: Option<&SigningProfile>,
+    ) -> Result<SignedDocument> {
         debug_assert_eq!(self.signing.config.storage, Storage::Memory);
+        let profiled;
+        let (opts, signing) = match profile {
+            None => (opts, None),
+            Some(p) => {
+                let mut o = opts.clone();
+                apply_profile(&mut o, kind, p);
+                profiled = o;
+                (
+                    &profiled,
+                    Some(signing_for_level(&self.signing, &p.signature_level)),
+                )
+            }
+        };
         self.authorize_pfx(key, &opts.pfx_url).await?;
-        let result = self.signing.sign(kind, opts).await;
+        let result = signing
+            .as_ref()
+            .unwrap_or(&self.signing)
+            .sign(kind, opts)
+            .await;
         let (action, pages) = match kind {
             SignKind::Document => (
                 AuditAction::SignDocument,

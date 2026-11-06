@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use api_application::ServerUseCases;
-use api_application::memory::{MemoryAudit, MemoryKeys};
+use api_application::memory::{MemoryAudit, MemoryKeys, MemoryProfiles};
 use api_domain::{Admin, AdminAuthenticator};
 use td_domain::model::{MachineInfo, TrustedIssuers};
 use td_domain::ports::{BoxFuture, MachineInfoProvider, TrustList};
@@ -144,6 +144,7 @@ pub fn test_server(keys: Arc<MemoryKeys>) -> ServerUseCases {
     let deps = ApiDeps {
         audit: Arc::new(MemoryAudit::new(keys.clone())),
         keys,
+        profiles: Arc::new(MemoryProfiles::default()),
         admins: Arc::new(FakeAdmins),
         downloader: Arc::new(td_net::HttpDownloader::new().unwrap()),
         trust: Arc::new(NoTsl),

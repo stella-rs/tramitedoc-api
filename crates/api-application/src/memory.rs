@@ -215,3 +215,93 @@ impl AuditLog for MemoryAudit {
         ready(Ok(out))
     }
 }
+
+/// Signing profiles in memory; like the PostgreSQL unique index, `(api_key_id, name)` is unique.
+#[derive(Default)]
+pub struct MemoryProfiles {
+    rows: Mutex<Vec<SigningProfile>>,
+}
+
+impl MemoryProfiles {
+    fn conflict(rows: &[SigningProfile], p: &NewSigningProfile, except: &str) -> Result<()> {
+        if rows
+            .iter()
+            .any(|r| r.id != except && r.api_key_id == p.api_key_id && r.name == p.name)
+        {
+            return Err(td_domain::DomainError::conflict(
+                "Ya existe un perfil de firma con ese nombre para esa key",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn profile_from(id: String, p: &NewSigningProfile, created_at: Micros) -> SigningProfile {
+    SigningProfile {
+        id,
+        api_key_id: p.api_key_id.clone(),
+        name: p.name.clone(),
+        signature_level: p.signature_level.clone(),
+        tsa_url: p.tsa_url.clone(),
+        reason: p.reason.clone(),
+        cargo: p.cargo.clone(),
+        lugar: p.lugar.clone(),
+        page_mode: p.page_mode.clone(),
+        pages: p.pages.clone(),
+        stamp_x: p.stamp_x,
+        stamp_y: p.stamp_y,
+        visto_bueno: p.visto_bueno,
+        logo_url: p.logo_url.clone(),
+        created_at,
+        updated_at: now(),
+    }
+}
+
+impl SigningProfileRepository for MemoryProfiles {
+    fn insert(&self, new: NewSigningProfile) -> BoxFuture<'_, Result<SigningProfile>> {
+        let mut rows = self.rows.lock().unwrap();
+        let result = Self::conflict(&rows, &new, "").map(|()| {
+            let p = profile_from(uuid_v4(), &new, now());
+            rows.push(p.clone());
+            p
+        });
+        ready(result)
+    }
+    fn list<'a>(
+        &'a self,
+        key: Option<Option<&'a str>>,
+    ) -> BoxFuture<'a, Result<Vec<SigningProfile>>> {
+        let rows = self.rows.lock().unwrap();
+        ready(Ok(rows
+            .iter()
+            .rev()
+            .filter(|p| key.is_none_or(|k| p.api_key_id.as_deref() == k))
+            .cloned()
+            .collect()))
+    }
+    fn get<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<SigningProfile>>> {
+        let rows = self.rows.lock().unwrap();
+        ready(Ok(rows.iter().find(|p| p.id == id).cloned()))
+    }
+    fn update<'a>(
+        &'a self,
+        id: &'a str,
+        new: &'a NewSigningProfile,
+    ) -> BoxFuture<'a, Result<Option<SigningProfile>>> {
+        let mut rows = self.rows.lock().unwrap();
+        if let Err(e) = Self::conflict(&rows, new, id) {
+            return ready(Err(e));
+        }
+        let out = rows.iter_mut().find(|p| p.id == id).map(|p| {
+            *p = profile_from(id.to_string(), new, p.created_at);
+            p.clone()
+        });
+        ready(Ok(out))
+    }
+    fn delete<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<bool>> {
+        let mut rows = self.rows.lock().unwrap();
+        let before = rows.len();
+        rows.retain(|p| p.id != id);
+        ready(Ok(rows.len() != before))
+    }
+}
