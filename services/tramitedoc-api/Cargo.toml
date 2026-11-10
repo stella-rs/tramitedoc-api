@@ -15,6 +15,7 @@ api-grpc.workspace = true
 api-postgres.workspace = true
 api-zitadel.workspace = true
 api-redis.workspace = true
+api-vault.workspace = true
 td-domain.workspace = true
 td-application.workspace = true
 td-pades.workspace = true

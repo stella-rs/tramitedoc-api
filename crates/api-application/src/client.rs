@@ -106,20 +106,20 @@ impl ServerUseCases {
                 "Este sistema requiere el usuario firmante (X-Signer-Token de Zitadel)",
             ));
         }
-        let profiled;
-        let (opts, signing) = match profile {
-            None => (opts, None),
-            Some(p) => {
-                let mut o = opts.clone();
-                apply_profile(&mut o, kind, p);
-                profiled = o;
-                (
-                    &profiled,
-                    Some(signing_for_level(&self.signing, &p.signature_level)),
-                )
-            }
+        let mut o = opts.clone();
+        let signing = profile.map(|p| {
+            apply_profile(&mut o, kind, p);
+            signing_for_level(&self.signing, &p.signature_level)
+        });
+        // A UUID `certificate_id` is a server certificate (the server has no DNIe or OS store).
+        let server_cert = if super::keys::is_uuid(o.certificate_id.trim()) {
+            o.certificate_id = o.certificate_id.trim().to_ascii_lowercase();
+            Some(self.use_server_certificate(ctx, &mut o).await?)
+        } else {
+            self.authorize_pfx(key, &o.pfx_url).await?;
+            None
         };
-        self.authorize_pfx(key, &opts.pfx_url).await?;
+        let opts = &o;
         let result = signing
             .as_ref()
             .unwrap_or(&self.signing)
@@ -155,6 +155,9 @@ impl ServerUseCases {
         };
         if let Err(e) = self.audit.record(entry).await {
             warn!("Error en audit log: {e}");
+        }
+        if let (Some(c), Ok(_)) = (&server_cert, &result) {
+            let _ = self.certificates.touch(&c.id).await;
         }
         result
     }

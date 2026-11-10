@@ -640,6 +640,32 @@ Campos de la 2.x, presentes solo cuando existen: `signer` (usuario de Zitadel: `
 
 ---
 
+## Certificados en el servidor (2.x)
+
+Para usuarios de Zitadel. Un administrador sube el `.pfx`; la API lo guarda **cifrado** (AES-256-GCM
+con `CERT_MASTER_KEY`, 32 bytes en base64, solo por variable de entorno; sin ella la función está
+apagada y responde 503). Al subirlo y en cada firma comprueba que esté vigente, que su cadena llegue
+a una raíz de confianza y que no esté revocado (OCSP/CRL; si la revocación no se puede consultar se
+permite y queda en el log).
+
+| Método | Ruta | Quién | Qué |
+| --- | --- | --- | --- |
+| `POST` | `/api/admin/certificates` | admin | `{"name", "pfx": "<base64>", "password", "allowed_subjects": []}` → 201 |
+| `GET` | `/api/admin/certificates` | admin | `{"certificates": [...], "total"}` |
+| `GET`/`PATCH`/`DELETE` | `/api/admin/certificates/{id}` | admin | `PATCH`: `name`, `allowed_subjects`, `is_active` |
+| `GET` | `/api/certificates` | sistema + `X-Signer-Token` | Certificados que ese usuario puede usar |
+
+La respuesta nunca incluye el `.pfx` ni la contraseña. Un usuario puede usar un certificado si su
+**DNI es el del certificado** o si su `sub` de Zitadel está en `allowed_subjects` (p. ej. un
+certificado institucional).
+
+Para firmar, el sistema llama a `POST /api/sign` con `"certificate_id": "<uuid>"` (sin `pfx_url`) y
+el `X-Signer-Token` del usuario. Además de lo anterior, el usuario debe haber entrado **con segundo
+factor** (`amr`) hace como máximo `certificates.max_auth_age_secs` (3600 s por defecto); si no, 403 y
+el sistema debe pedirle que vuelva a iniciar sesión (`prompt=login`, `max_age`).
+
+Los sistemas sin Zitadel no pueden usar certificados del servidor.
+
 ## Firma con DNIe (sesiones, 2.x)
 
 Para usuarios de Zitadel que firman con su **DNIe**. El documento lo prepara la API, el agente en

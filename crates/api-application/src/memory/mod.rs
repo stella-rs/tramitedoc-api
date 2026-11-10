@@ -8,18 +8,20 @@ use api_domain::*;
 use td_domain::Result;
 use td_domain::ports::BoxFuture;
 
+mod certificates;
 mod sessions;
 
+pub use certificates::MemoryCertificates;
 pub use sessions::{DisabledSessions, MemorySessions, StaticSigners};
 
-fn now() -> Micros {
+pub(crate) fn now() -> Micros {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_micros() as i64)
 }
 
 /// v4-shaped UUID from a counter: these repositories are test doubles, so no randomness (and deterministic).
-fn uuid_v4() -> String {
+pub(crate) fn uuid_v4() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let mut b = [0u8; 16];
     b[8..].copy_from_slice(&NEXT.fetch_add(1, Ordering::Relaxed).to_be_bytes());

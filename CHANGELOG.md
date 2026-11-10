@@ -10,6 +10,11 @@
   lo firma en la PC del usuario (comando `sign_session`, `trusted_apis`) y la API verifica original
   intacto, firmas válidas y de confianza y **DNI del certificado = DNI del usuario**. Nuevo
   adaptador `api-redis` (`redis.url`/`REDIS_URL`); Redis en `compose.yml` y `make setup`/`make dev`.
+- **Certificados en el servidor** (`/api/admin/certificates*`, `GET /api/certificates`): `.pfx`
+  cifrado con AES-256-GCM (`CERT_MASTER_KEY`, adaptador `api-vault`), vigencia, confianza y
+  revocación comprobadas al subir y al firmar. Solo los usa el usuario de Zitadel dueño (mismo DNI
+  o `allowed_subjects`) con segundo factor reciente (`certificates.max_auth_age_secs`), vía
+  `certificate_id` en `/api/sign`. Tabla `server_certificates` (esquema `0005`).
 - **Auditoría** con firmante, certificado, IP y sesión (esquema `0004`); el JSON de la 1.x no cambia.
 
 - **Perfiles de firma** (modelo "agente automatizado" de Firma Perú): una API key por sistema y

@@ -3,9 +3,14 @@
 pub use td_domain::ports::BoxFuture;
 pub use td_domain::{DomainError, Result};
 
+mod certificates;
 mod sessions;
 mod signer;
 
+pub use certificates::{
+    NewServerCertificate, SecretBox, ServerCertificate, ServerCertificateRepository,
+    ServerCertificateUpdate,
+};
 pub use sessions::{SessionOptions, SessionStatus, SignSession, SignSessionStore};
 pub use signer::{SignerAuthenticator, SignerIdentity};
 

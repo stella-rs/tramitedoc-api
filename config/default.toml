@@ -26,6 +26,12 @@ url = ""
 # Seconds a pending session (and its ticket) stays valid.
 session_ttl_secs = 600
 
+[certificates]
+# The master key is a secret: set it only with CERT_MASTER_KEY (or TRAMITEDOC__CERTIFICATES__MASTER_KEY), never here.
+master_key = ""
+# Signing with a server certificate needs a second-factor Zitadel login at most this many seconds old.
+max_auth_age_secs = 3600
+
 [zitadel]
 issuer = "https://auth.regionayacucho.gob.pe"
 client_id = ""

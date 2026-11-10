@@ -8,6 +8,7 @@ members = [
   "crates/adapters/api-postgres",
   "crates/adapters/api-zitadel",
   "crates/adapters/api-redis",
+  "crates/adapters/api-vault",
   "crates/adapters/api-http",
   "crates/adapters/api-grpc",
   "services/tramitedoc-api",
@@ -41,6 +42,7 @@ api-grpc = { path = "crates/adapters/api-grpc" }
 api-postgres = { path = "crates/adapters/api-postgres" }
 api-zitadel = { path = "crates/adapters/api-zitadel" }
 api-redis = { path = "crates/adapters/api-redis" }
+api-vault = { path = "crates/adapters/api-vault" }
 
 # Core
 thiserror = "2"
@@ -63,6 +65,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # Persistence and auth
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "migrate", "macros", "chrono"] }
 jsonwebtoken = { version = "10", default-features = false, features = ["rust_crypto"] }
+aes-gcm = "0.10"
 redis = { version = "1.8", default-features = false, features = ["tokio-comp", "connection-manager"] }
 
 # Configuration (viper-like: defaults < file < env) and structured logs (zerolog-like JSON)

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use api_application::ServerUseCases;
 use api_application::memory::{
-    MemoryAudit, MemoryKeys, MemoryProfiles, MemorySessions, StaticSigners,
+    MemoryAudit, MemoryCertificates, MemoryKeys, MemoryProfiles, MemorySessions, StaticSigners,
 };
 use api_domain::{Admin, AdminAuthenticator, SignerIdentity};
 use td_domain::model::{MachineInfo, TrustedIssuers};
@@ -140,21 +140,38 @@ pub fn test_config() -> Settings {
     cfg
 }
 
-/// Zitadel users for `X-Signer-Token`: `signer-juan` owns `fir.p12` (DNI 12345678).
+/// Master key of the test vault (32 bytes 0..31).
+pub const TEST_MASTER_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
+/// Zitadel users for `X-Signer-Token`: `signer-juan` owns `fir.p12` (DNI 12345678); logged in now with 2FA except `signer-sin-2fa` and `signer-viejo`.
 pub fn test_signers() -> StaticSigners {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_micros() as i64;
     let user = |sub: &str, name: &str, dni: &str| SignerIdentity {
         subject: sub.into(),
         name: name.into(),
         email: format!("{sub}@gra.test"),
         dni: dni.into(),
         mfa: true,
-        auth_time: None,
+        auth_time: Some(now),
+    };
+    let no_2fa = SignerIdentity {
+        mfa: false,
+        ..user("u-juan", "Juan Prueba", "12345678")
+    };
+    let old = SignerIdentity {
+        auth_time: Some(now - 86_400_000_000),
+        ..user("u-juan", "Juan Prueba", "12345678")
     };
     StaticSigners {
         users: [
             ("signer-juan", user("u-juan", "Juan Prueba", "12345678")),
             ("signer-otro", user("u-otro", "Otra Persona", "87654321")),
             ("signer-sin-dni", user("u-sin-dni", "Sin DNI", "")),
+            ("signer-sin-2fa", no_2fa),
+            ("signer-viejo", old),
         ]
         .into_iter()
         .map(|(t, u)| (t.to_string(), u))
@@ -172,6 +189,8 @@ pub fn test_server(keys: Arc<MemoryKeys>) -> ServerUseCases {
         admins: Arc::new(FakeAdmins),
         signers: Arc::new(test_signers()),
         sessions: Arc::new(MemorySessions::default()),
+        certificates: Arc::new(MemoryCertificates::default()),
+        vault: Arc::new(api_vault::Vault::from_base64(TEST_MASTER_KEY).unwrap()),
         downloader: Arc::new(td_net::HttpDownloader::new().unwrap()),
         trust: Arc::new(NoTsl),
         revocation: None,

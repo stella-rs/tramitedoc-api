@@ -10,6 +10,7 @@ use sqlx::postgres::{PgPool, PgPoolOptions, PgRow};
 use sqlx::{Row, migrate::Migrator};
 
 mod audit;
+mod certificates;
 mod profiles;
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");

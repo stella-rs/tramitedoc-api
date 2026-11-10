@@ -55,9 +55,16 @@ fn server_use_cases(
         })
         .map_err(e)?,
     );
+    let vault: Arc<dyn api_domain::SecretBox> = if settings.certificates.master_key.is_empty() {
+        Arc::new(api_vault::NoVault)
+    } else {
+        Arc::new(api_vault::Vault::from_base64(&settings.certificates.master_key).map_err(e)?)
+    };
     let deps = ApiDeps {
         keys: db.clone(),
         audit: db.clone(),
+        certificates: db.clone(),
+        vault,
         profiles: db,
         admins: zitadel.clone(),
         signers: zitadel,
@@ -125,6 +132,11 @@ async fn serve(settings: &Settings, db: Postgres) -> Result<(), String> {
     if settings.database.auto_migrate {
         tracing::info!("Aplicando el esquema de la base de datos");
         db.migrate().await.map_err(|e| e.to_string())?;
+    }
+    if settings.certificates.master_key.is_empty() {
+        tracing::warn!(
+            "CERT_MASTER_KEY no configurado: los certificados en servidor quedan deshabilitados"
+        );
     }
     if settings.zitadel.project_id.is_empty() {
         tracing::warn!(

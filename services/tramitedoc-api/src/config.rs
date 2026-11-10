@@ -16,6 +16,7 @@ pub struct Settings {
     pub log: Log,
     pub database: Database,
     pub redis: Redis,
+    pub certificates: Certificates,
     pub zitadel: Zitadel,
     pub signing: Signing,
 }
@@ -58,6 +59,30 @@ pub struct Redis {
     pub url: String,
     /// Lifetime of a pending DNIe sign session.
     pub session_ttl_secs: u64,
+}
+
+#[derive(Clone, Deserialize)]
+pub struct Certificates {
+    /// 32 bytes in base64 that seal the server certificates; empty = feature off. Env only (CERT_MASTER_KEY).
+    pub master_key: String,
+    /// Signing with a server certificate needs a second-factor login at most this old.
+    pub max_auth_age_secs: u64,
+}
+
+impl std::fmt::Debug for Certificates {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Certificates")
+            .field(
+                "master_key",
+                &if self.master_key.is_empty() {
+                    ""
+                } else {
+                    "***"
+                },
+            )
+            .field("max_auth_age_secs", &self.max_auth_age_secs)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -163,6 +188,8 @@ fn defaults(
         .set_default("zitadel.dni_claim", "dni")?
         .set_default("redis.url", "")?
         .set_default("redis.session_ttl_secs", 600)?
+        .set_default("certificates.master_key", "")?
+        .set_default("certificates.max_auth_age_secs", 3600)?
         .set_default("signing.tsl_url", DEFAULT_TSL_URL)?
         .set_default("signing.logo_url", "")?
         .set_default("signing.tsa_url", "")?
@@ -184,6 +211,7 @@ const LEGACY: &[(&str, &str)] = &[
     ("ZITADEL_CLIENT_ID", "zitadel.client_id"),
     ("ZITADEL_PROJECT_ID", "zitadel.project_id"),
     ("REDIS_URL", "redis.url"),
+    ("CERT_MASTER_KEY", "certificates.master_key"),
     ("TSL_URL", "signing.tsl_url"),
     ("LOGO_URL", "signing.logo_url"),
     ("TSA_URL", "signing.tsa_url"),

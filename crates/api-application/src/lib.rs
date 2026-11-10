@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use api_domain::{
-    AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SignSessionStore, SignerAuthenticator,
-    SigningProfileRepository,
+    AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SecretBox, ServerCertificateRepository,
+    SignSessionStore, SignerAuthenticator, SigningProfileRepository,
 };
 use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
@@ -15,6 +15,7 @@ mod client;
 mod keys;
 pub mod memory;
 mod profiles;
+mod server_certs;
 mod sessions;
 
 pub use client::SignContext;
@@ -23,6 +24,7 @@ pub use profiles::{
     PAGE_MODES, SIGNATURE_LEVELS, apply_profile, check_profile_id, signing_for_level,
     validate_profile,
 };
+pub use server_certs::UploadCertificate;
 pub use sessions::{NewSession, SESSION_TICKET_PREFIX, SessionTicket};
 
 /// Source of a document on the server.
@@ -77,6 +79,11 @@ pub struct ServerUseCases {
     pub sessions: Arc<dyn SignSessionStore>,
     /// Lifetime of a pending sign session.
     pub session_ttl_secs: u64,
+    /// Certificates kept on the server, sealed with [`vault`](Self::vault).
+    pub certificates: Arc<dyn ServerCertificateRepository>,
+    pub vault: Arc<dyn SecretBox>,
+    /// A server certificate needs a second-factor login at most this old.
+    pub max_auth_age_secs: u64,
     /// Configured with [`Storage::Memory`](td_application::Storage::Memory).
     pub signing: SigningUseCases,
     pub validation: ValidationUseCases,

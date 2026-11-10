@@ -69,7 +69,7 @@ async fn postgres_repository() {
         "más reciente primero"
     );
 
-    pg.touch(&k.id).await.unwrap();
+    ApiKeyRepository::touch(&pg, &k.id).await.unwrap();
     assert!(
         ApiKeyRepository::get(&pg, &k.id)
             .await

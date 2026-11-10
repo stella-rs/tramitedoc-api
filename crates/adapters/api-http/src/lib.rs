@@ -3,6 +3,7 @@
 mod admin;
 mod admin_profiles;
 mod certificates;
+mod certificates_admin;
 mod context;
 pub use context::SIGNER_HEADER;
 mod error;
@@ -44,6 +45,17 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
         .route("/api/sign-membrete", post(signing::sign_membrete))
         .route("/api/signatures", post(signing::list_signatures))
         .route("/api/validate", post(signing::validate_document))
+        .route("/api/certificates", get(certificates_admin::mine))
+        .route(
+            "/api/admin/certificates",
+            post(certificates_admin::upload).get(certificates_admin::list),
+        )
+        .route(
+            "/api/admin/certificates/{id}",
+            get(certificates_admin::get)
+                .patch(certificates_admin::update)
+                .delete(certificates_admin::delete),
+        )
         .route("/api/sign-sessions", post(sessions::create))
         .route("/api/sign-sessions/{id}", get(sessions::status))
         .route("/api/sign-sessions/{id}/result", get(sessions::result))
