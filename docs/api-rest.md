@@ -24,7 +24,7 @@ GITHUB_TOKEN=$(gh auth token) docker compose up -d --build   # el token lee el m
 | `tramitedoc-api` | 8000   | REST + gRPC (HTTP/1.1 y HTTP/2) |
 | `tramitedoc-db`  | 5434   | PostgreSQL                      |
 
-Sin Docker: `make run` (levanta PostgreSQL y el servidor; lee `.env` y `config/`).
+Sin Docker: `make setup` una vez y luego `make dev` (PostgreSQL en Docker y el servidor; lee `.env` y `config/`).
 
 Producción: la imagen `ghcr.io/<owner>/tramitedoc-api:<versión>` (`docker/Dockerfile`). Al
 iniciar aplica el esquema pendiente (`TRAMITEDOC_AUTO_MIGRATE=false` para desactivarlo). gRPC

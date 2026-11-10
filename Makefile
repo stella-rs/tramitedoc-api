@@ -3,7 +3,7 @@
 # Workspace version, image name and phony targets
 VERSION := $(shell cargo metadata --no-deps --format-version 1 2>/dev/null | sed -n 's/.*"name":"tramitedoc-api","version":"\([^"]*\)".*/\1/p')
 IMAGE ?= tramitedoc-api
-.PHONY: help version run build docker check fmt lint test test-db db/up db/down agent-rev clean
+.PHONY: help version setup dev build docker check fmt lint test test-db db/up db/down agent-rev clean
 
 # Info
 help:
@@ -12,10 +12,15 @@ help:
 version:
 	@echo $(VERSION)
 
-# Run and build
-run: db/up
-	cargo run -p tramitedoc-api -- serve
+# Local setup and development server (:8000)
+setup: db/up
+	@test -f .env || (cp .env.example .env && echo "Creado .env desde .env.example")
+	cargo run -p tramitedoc-api --locked -- migrate
 
+dev: db/up
+	cargo run -p tramitedoc-api --locked -- serve
+
+# Build and image
 build:
 	cargo build --release --locked -p tramitedoc-api
 
@@ -40,14 +45,14 @@ test-db:
 
 # Development database
 db/up:
-	docker compose up -d tramitedoc-db
+	docker compose up -d --wait tramitedoc-db
 
 db/down:
 	docker compose down
 
 # Signing engine
-agent-rev:
-	@test -n "$(REV)" || (echo "Uso: make agent-rev REV=<sha>"; exit 1)
+agent/rev:
+	@test -n "$(REV)" || (echo "Uso: make agent/rev REV=<sha>"; exit 1)
 	sed -i.bak -E 's|(tramitedoc-agent", rev = ")[0-9a-f]+|\1$(REV)|' Cargo.toml && rm -f Cargo.toml.bak
 	cargo update -p td-domain
 	@grep -c '$(REV)' Cargo.toml | xargs -I{} echo "{} dependencias fijadas en $(REV)"

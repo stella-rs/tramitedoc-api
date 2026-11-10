@@ -1,4 +1,4 @@
-# Local server: `docker compose up -d tramitedoc-db` (DB only, then `make run`) or `GITHUB_TOKEN=$(gh auth token) docker compose up -d --build` (DB + REST/gRPC on :8000).
+# Local server: `docker compose up -d tramitedoc-db` (DB only; `make setup` and `make dev` do it) or `GITHUB_TOKEN=$(gh auth token) docker compose up -d --build` (DB + REST/gRPC on :8000).
 
 services:
   tramitedoc-db:

@@ -28,8 +28,8 @@ clientes no cambian (contrato en [`contracts/rest/`](contracts/rest)).
 
 ```bash
 make help        # todos los objetivos
-cp .env.example .env
-make run         # PostgreSQL (Docker) + servidor en :8000
+make setup       # .env (si falta) + PostgreSQL (Docker) + migraciones, una sola vez
+make dev         # servidor en :8000 (levanta PostgreSQL si está detenido)
 make check       # formato, clippy y pruebas, como la CI
 make docker      # imagen (lee tramitedoc-agent con GITHUB_TOKEN o gh auth)
 ```
