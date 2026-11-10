@@ -10,6 +10,7 @@ use serde_json::Value;
 use td_application::{SignKind, SignOptions};
 
 use crate::admin_profiles::uuid_at;
+use crate::context::Caller;
 use crate::error::{Mapping, map};
 use crate::extract::*;
 use crate::format::{content_disposition, quote};
@@ -17,7 +18,7 @@ use crate::{Api, ApiError, ApiResult, St};
 
 /// `SignBody` from 1.x `api/routes/sign.py`.
 #[derive(Deserialize)]
-struct SignBody {
+pub(crate) struct SignBody {
     url: String,
     filename: String,
     #[serde(default)]
@@ -67,13 +68,29 @@ struct SignBody {
     profile_id: Option<String>,
 }
 
+/// The body's `profile_id`, which must be global or the key's own.
+pub(crate) async fn body_profile(
+    api: &Api,
+    key: &api_domain::ApiKey,
+    body: &mut SignBody,
+) -> ApiResult<Option<api_domain::SigningProfile>> {
+    match body.profile_id.take().filter(|s| !s.trim().is_empty()) {
+        None => Ok(None),
+        Some(raw_id) => {
+            let id = uuid_at(raw_id.trim(), ["body", "profile_id"])?;
+            let p = api.server.profile_for(key, &id).await;
+            Ok(Some(p.map_err(|e| map(e, Mapping::Admin))?))
+        }
+    }
+}
+
 impl Body for SignBody {
     const REQUIRED: &'static [&'static str] = &["url", "filename"];
 }
 
 impl SignBody {
     /// With a profile, absent `motivo`/`page_mode` stay empty for the profile to fill.
-    fn options(self, kind: SignKind, profiled: bool) -> SignOptions {
+    pub(crate) fn options(self, kind: SignKind, profiled: bool) -> SignOptions {
         let document = kind == SignKind::Document;
         let or = |v: Option<String>, default: &str| {
             v.unwrap_or_else(|| if profiled { "" } else { default }.into())
@@ -113,27 +130,32 @@ impl SignBody {
     }
 }
 
-async fn sign(api: &Api, token: &str, kind: SignKind, raw: RawJson) -> ApiResult<Response> {
+async fn sign(
+    api: &Api,
+    token: &str,
+    caller: Caller,
+    kind: SignKind,
+    raw: RawJson,
+) -> ApiResult<Response> {
     let key = api
         .server
         .authenticate(token)
         .await
         .map_err(|e| map(e, Mapping::Signing))?;
+    let ctx = caller.context(api, &key).await?;
     let mut body: SignBody = raw.parse()?;
-    let profile = match body.profile_id.take().filter(|s| !s.trim().is_empty()) {
-        None => None,
-        Some(raw_id) => {
-            let id = uuid_at(raw_id.trim(), ["body", "profile_id"])?;
-            let p = api.server.profile_for(&key, &id).await;
-            Some(p.map_err(|e| map(e, Mapping::Admin))?)
-        }
-    };
+    let profile = body_profile(api, &key, &mut body).await?;
     let opts = body.options(kind, profile.is_some());
     let signed = api
         .server
-        .sign_with_profile(&key, kind, &opts, profile.as_ref())
+        .sign_with_profile(&key, kind, &opts, profile.as_ref(), &ctx)
         .await
         .map_err(|e| map(e, Mapping::Signing))?;
+    pdf_response(signed.bytes, &signed.filename, signed.pages_stamped)
+}
+
+/// Signed PDF with the 1.x headers (`Content-Disposition`, `X-Filename`, `X-Pages-Stamped`).
+pub(crate) fn pdf_response(bytes: Vec<u8>, filename: &str, pages: usize) -> ApiResult<Response> {
     let header = |v: String| {
         HeaderValue::from_str(&v).map_err(|e| {
             ApiError::new(
@@ -142,7 +164,7 @@ async fn sign(api: &Api, token: &str, kind: SignKind, raw: RawJson) -> ApiResult
             )
         })
     };
-    let mut resp = signed.bytes.into_response();
+    let mut resp = bytes.into_response();
     let h = resp.headers_mut();
     h.insert(
         header::CONTENT_TYPE,
@@ -150,27 +172,29 @@ async fn sign(api: &Api, token: &str, kind: SignKind, raw: RawJson) -> ApiResult
     );
     h.insert(
         header::CONTENT_DISPOSITION,
-        header(content_disposition(&signed.filename))?,
+        header(content_disposition(filename))?,
     );
-    h.insert("x-filename", header(quote(&signed.filename))?);
-    h.insert("x-pages-stamped", header(signed.pages_stamped.to_string())?);
+    h.insert("x-filename", header(quote(filename))?);
+    h.insert("x-pages-stamped", header(pages.to_string())?);
     Ok(resp)
 }
 
 pub(crate) async fn sign_document(
     State(api): St,
     Bearer(token): Bearer,
+    caller: Caller,
     raw: RawJson,
 ) -> ApiResult<Response> {
-    sign(&api, &token, SignKind::Document, raw).await
+    sign(&api, &token, caller, SignKind::Document, raw).await
 }
 
 pub(crate) async fn sign_membrete(
     State(api): St,
     Bearer(token): Bearer,
+    caller: Caller,
     raw: RawJson,
 ) -> ApiResult<Response> {
-    sign(&api, &token, SignKind::Membrete, raw).await
+    sign(&api, &token, caller, SignKind::Membrete, raw).await
 }
 
 #[derive(Deserialize)]

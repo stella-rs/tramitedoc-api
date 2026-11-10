@@ -1,6 +1,8 @@
 //! Client-facing server operations: API key authentication, domain checks, signing and reading documents.
 
-use api_domain::{ApiKey, AuditAction, NewAuditEntry, SigningProfile};
+use api_domain::{
+    ApiKey, AuditAction, AuditDetails, NewAuditEntry, SignerIdentity, SigningProfile,
+};
 use sha2::{Digest, Sha256};
 use td_domain::{DomainError, Result};
 use td_x509::ParsedCert;
@@ -12,7 +14,41 @@ use super::{CertificateStatus, Document, PfxDetails, ServerUseCases};
 use td_application::signatures::{self, SignatureListing};
 use td_application::{SignKind, SignOptions, SignedDocument, Storage, ValidatedSignature};
 
+/// Who asks for a signature, beyond the API key.
+#[derive(Debug, Clone, Default)]
+pub struct SignContext {
+    /// Verified `X-Signer-Token` user.
+    pub signer: Option<SignerIdentity>,
+    pub client_ip: Option<String>,
+}
+
+/// Subject and serial of the newest signature in `signed` (for the audit).
+pub(crate) fn last_signer_cert(signed: &[u8]) -> (Option<String>, Option<String>) {
+    match signatures::list(signed)
+        .ok()
+        .and_then(|l| l.into_iter().last())
+    {
+        Some(s) => (Some(s.subject), Some(s.serial)),
+        None => (None, None),
+    }
+}
+
 impl ServerUseCases {
+    /// Verifies the optional signer token; required when the key has `require_signer`.
+    pub async fn authenticate_signer(
+        &self,
+        key: &ApiKey,
+        token: Option<&str>,
+    ) -> Result<Option<SignerIdentity>> {
+        match token.map(str::trim).filter(|t| !t.is_empty()) {
+            Some(t) => Ok(Some(self.signers.authenticate(t).await?)),
+            None if key.require_signer => Err(DomainError::unauthenticated(
+                "Este sistema requiere el usuario firmante (X-Signer-Token de Zitadel)",
+            )),
+            None => Ok(None),
+        }
+    }
+
     /// Validates the plaintext key and records its use; same error for missing, revoked and expired keys.
     pub async fn authenticate(&self, raw: &str) -> Result<ApiKey> {
         let key = self
@@ -51,7 +87,8 @@ impl ServerUseCases {
         kind: SignKind,
         opts: &SignOptions,
     ) -> Result<SignedDocument> {
-        self.sign_with_profile(key, kind, opts, None).await
+        self.sign_with_profile(key, kind, opts, None, &SignContext::default())
+            .await
     }
 
     /// Like [`sign`](Self::sign), with a profile (from [`profile_for`](Self::profile_for)) supplying defaults and the level.
@@ -61,8 +98,14 @@ impl ServerUseCases {
         kind: SignKind,
         opts: &SignOptions,
         profile: Option<&SigningProfile>,
+        ctx: &SignContext,
     ) -> Result<SignedDocument> {
         debug_assert_eq!(self.signing.config.storage, Storage::Memory);
+        if key.require_signer && ctx.signer.is_none() {
+            return Err(DomainError::unauthenticated(
+                "Este sistema requiere el usuario firmante (X-Signer-Token de Zitadel)",
+            ));
+        }
         let profiled;
         let (opts, signing) = match profile {
             None => (opts, None),
@@ -90,6 +133,10 @@ impl ServerUseCases {
             // 1.x always records 1 page for the letterhead.
             SignKind::Membrete => (AuditAction::SignMembreteDocument, 1),
         };
+        let (cert_subject, cert_serial) = match &result {
+            Ok(s) => last_signer_cert(&s.bytes),
+            Err(_) => (None, None),
+        };
         let entry = NewAuditEntry {
             api_key_id: Some(key.id.clone()),
             action,
@@ -98,6 +145,13 @@ impl ServerUseCases {
             pages_stamped: pages,
             success: result.is_ok(),
             error: result.as_ref().err().map(ToString::to_string),
+            details: AuditDetails {
+                signer: ctx.signer.clone(),
+                cert_subject,
+                cert_serial,
+                client_ip: ctx.client_ip.clone(),
+                session_id: None,
+            },
         };
         if let Err(e) = self.audit.record(entry).await {
             warn!("Error en audit log: {e}");
@@ -105,7 +159,7 @@ impl ServerUseCases {
         result
     }
 
-    async fn load(&self, doc: &Document) -> Result<Vec<u8>> {
+    pub(crate) async fn load(&self, doc: &Document) -> Result<Vec<u8>> {
         match doc {
             Document::Content(b) => Ok(b.clone()),
             Document::Url(url) => {

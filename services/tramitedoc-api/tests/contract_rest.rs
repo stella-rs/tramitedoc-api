@@ -38,6 +38,15 @@ const DEVIATIONS: &[(&str, &str)] = &[
     ("get-key-options", "ídem"),
 ];
 
+/// Additive 2.x audit fields, left out of the comparison (also in `contracts/rest/README.md`).
+const AUDIT_2X: [&str; 5] = [
+    "signer",
+    "cert_subject",
+    "cert_serial",
+    "client_ip",
+    "session_id",
+];
+
 fn deviation(name: &str) -> bool {
     DEVIATIONS.iter().any(|(n, _)| *n == name)
 }
@@ -234,6 +243,14 @@ async fn rest_session_matches_python_api() {
         // Captured from 1.x as "Firma GRA"; 2.x renamed the product in the "Ubicación" field.
         let mut want: Value =
             serde_json::from_str(&want.to_string().replace("Firma GRA ", "Firma ")).unwrap();
+        // 2.x adds who signed, the certificate and the client IP to audit rows; 1.x clients ignore them.
+        if let Some(rows) = got.pointer_mut("/body/audit").and_then(Value::as_array_mut) {
+            for row in rows.iter_mut().filter_map(Value::as_object_mut) {
+                for extra in AUDIT_2X {
+                    row.remove(extra);
+                }
+            }
+        }
         // FastAPI sends `content-type: application/json` on bodiless 204s.
         if status == 204 {
             for v in [&mut got, &mut want] {

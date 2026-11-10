@@ -18,6 +18,7 @@ impl ServerUseCases {
         &self,
         name: &str,
         check_domains: bool,
+        require_signer: bool,
         expires_at: Option<Micros>,
     ) -> Result<(String, ApiKey)> {
         let raw = generate_key(self.random.as_ref())?;
@@ -27,6 +28,7 @@ impl ServerUseCases {
                 name: name.to_string(),
                 key_hash: hash_key(&raw),
                 check_domains,
+                require_signer,
                 expires_at,
             })
             .await?;

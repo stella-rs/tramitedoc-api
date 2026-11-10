@@ -54,6 +54,7 @@ async fn postgres_repository() {
             name: "SGD".into(),
             key_hash: "h1".into(),
             check_domains: true,
+            require_signer: false,
             expires_at: Some(4_102_444_800_000_000), // 2100-01-01
         },
     )
@@ -136,6 +137,7 @@ async fn postgres_repository() {
             pages_stamped: i as i32,
             success: ok,
             error: (!ok).then(|| "falló".into()),
+            details: Default::default(),
         })
         .await
         .unwrap();

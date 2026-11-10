@@ -23,26 +23,48 @@ pub(crate) async fn admin(api: &Api, token: &str) -> ApiResult<()> {
         .map_err(|e| map(e, Mapping::Admin))
 }
 
+/// 1.x shape; `require_signer` (2.x) appears only when on, so 1.x clients see the same JSON.
 fn key_json(k: &ApiKey) -> Value {
-    json!({
+    let mut v = json!({
         "id": k.id, "name": k.name, "is_active": k.is_active, "check_domains": k.check_domains,
         "created_at": iso_micros(k.created_at),
         "last_used_at": k.last_used_at.map(iso_micros),
         "expires_at": k.expires_at.map(iso_micros),
-    })
+    });
+    if k.require_signer {
+        v["require_signer"] = json!(true);
+    }
+    v
 }
 
 fn domain_json(d: &AllowedDomain) -> Value {
     json!({"domain": d.domain, "created_at": iso_micros(d.created_at)})
 }
 
+/// 1.x shape plus the 2.x signer/certificate fields, only when recorded.
 fn audit_json(e: &AuditEntry) -> Value {
-    json!({
+    let mut v = json!({
         "id": e.id.to_string(), "api_key_id": e.api_key_id, "key_name": e.key_name,
         "action": e.action, "pfx_domain": e.pfx_domain, "pdf_hash": e.pdf_hash,
         "pages_stamped": e.pages_stamped, "success": e.success, "error": e.error,
         "ts": iso_micros(e.time),
-    })
+    });
+    let d = &e.details;
+    if let Some(u) = &d.signer {
+        v["signer"] =
+            json!({"sub": u.subject, "name": u.name, "email": u.email, "dni": u.dni, "mfa": u.mfa});
+    }
+    for (k, val) in [
+        ("cert_subject", &d.cert_subject),
+        ("cert_serial", &d.cert_serial),
+        ("client_ip", &d.client_ip),
+        ("session_id", &d.session_id),
+    ] {
+        if let Some(x) = val {
+            v[k] = json!(x);
+        }
+    }
+    v
 }
 
 fn expires(raw: Option<&str>) -> ApiResult<Option<i64>> {
@@ -62,6 +84,8 @@ struct CreateKeyBody {
     name: String,
     #[serde(default, deserialize_with = "lax_bool")]
     check_domains: bool,
+    #[serde(default, deserialize_with = "lax_bool")]
+    require_signer: bool,
     #[serde(default)]
     expires_at: Option<String>,
 }
@@ -80,7 +104,12 @@ pub(crate) async fn create_key(
     let expires_at = expires(body.expires_at.as_deref())?;
     let (raw, key) = api
         .server
-        .create_key(&body.name, body.check_domains, expires_at)
+        .create_key(
+            &body.name,
+            body.check_domains,
+            body.require_signer,
+            expires_at,
+        )
         .await
         .map_err(|e| map(e, Mapping::Admin))?;
     Ok((
@@ -130,6 +159,8 @@ struct UpdateKeyBody {
     name: Option<String>,
     #[serde(default, deserialize_with = "lax_opt_bool")]
     check_domains: Option<bool>,
+    #[serde(default, deserialize_with = "lax_opt_bool")]
+    require_signer: Option<bool>,
     #[serde(default, deserialize_with = "present")]
     expires_at: Option<Option<String>>,
 }
@@ -175,6 +206,7 @@ pub(crate) async fn update_key(
     let update = ApiKeyUpdate {
         name: body.name,
         check_domains: body.check_domains,
+        require_signer: body.require_signer,
         expires_at,
     };
     let key = api

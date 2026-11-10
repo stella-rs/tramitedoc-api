@@ -26,7 +26,12 @@ impl AdminService for ApiServices {
         }
         let (secret, key) = self
             .server
-            .create_key(&r.name, r.check_domains, r.expires_at.as_ref().map(micros))
+            .create_key(
+                &r.name,
+                r.check_domains,
+                false,
+                r.expires_at.as_ref().map(micros),
+            )
             .await
             .map_err(to_status)?;
         Ok(Response::new(CreateApiKeyResponse {
@@ -71,6 +76,7 @@ impl AdminService for ApiServices {
         let update = ApiKeyUpdate {
             name: r.name,
             check_domains: r.check_domains,
+            require_signer: None,
             expires_at: if r.clear_expires_at {
                 Some(None)
             } else {

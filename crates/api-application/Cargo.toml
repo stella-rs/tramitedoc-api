@@ -12,6 +12,7 @@ api-domain.workspace = true
 td-domain.workspace = true
 td-application.workspace = true
 td-x509.workspace = true
+td-pades.workspace = true
 sha2.workspace = true
 tracing.workspace = true
 

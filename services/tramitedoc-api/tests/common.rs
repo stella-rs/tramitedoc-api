@@ -5,8 +5,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use api_application::ServerUseCases;
-use api_application::memory::{MemoryAudit, MemoryKeys, MemoryProfiles};
-use api_domain::{Admin, AdminAuthenticator};
+use api_application::memory::{
+    MemoryAudit, MemoryKeys, MemoryProfiles, MemorySessions, StaticSigners,
+};
+use api_domain::{Admin, AdminAuthenticator, SignerIdentity};
 use td_domain::model::{MachineInfo, TrustedIssuers};
 use td_domain::ports::{BoxFuture, MachineInfoProvider, TrustList};
 use td_domain::{DomainError, Result};
@@ -138,6 +140,28 @@ pub fn test_config() -> Settings {
     cfg
 }
 
+/// Zitadel users for `X-Signer-Token`: `signer-juan` owns `fir.p12` (DNI 12345678).
+pub fn test_signers() -> StaticSigners {
+    let user = |sub: &str, name: &str, dni: &str| SignerIdentity {
+        subject: sub.into(),
+        name: name.into(),
+        email: format!("{sub}@gra.test"),
+        dni: dni.into(),
+        mfa: true,
+        auth_time: None,
+    };
+    StaticSigners {
+        users: [
+            ("signer-juan", user("u-juan", "Juan Prueba", "12345678")),
+            ("signer-otro", user("u-otro", "Otra Persona", "87654321")),
+            ("signer-sin-dni", user("u-sin-dni", "Sin DNI", "")),
+        ]
+        .into_iter()
+        .map(|(t, u)| (t.to_string(), u))
+        .collect(),
+    }
+}
+
 /// Use cases matching the capture (1.x 1.1.8 on macOS).
 pub fn test_server(keys: Arc<MemoryKeys>) -> ServerUseCases {
     let pem = std::fs::read(repo_root().join("testdata/pki/root-ca.pem")).unwrap();
@@ -146,6 +170,8 @@ pub fn test_server(keys: Arc<MemoryKeys>) -> ServerUseCases {
         keys,
         profiles: Arc::new(MemoryProfiles::default()),
         admins: Arc::new(FakeAdmins),
+        signers: Arc::new(test_signers()),
+        sessions: Arc::new(MemorySessions::default()),
         downloader: Arc::new(td_net::HttpDownloader::new().unwrap()),
         trust: Arc::new(NoTsl),
         revocation: None,
@@ -171,6 +197,13 @@ pub async fn spawn_with_cors(server: ServerUseCases, origins: &[String]) -> Stri
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let app = tramitedoc_api::app(server, origins).await;
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap()
+    });
     format!("http://{addr}")
 }

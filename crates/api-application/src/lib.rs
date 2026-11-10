@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use api_domain::{
-    AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SigningProfileRepository,
+    AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SignSessionStore, SignerAuthenticator,
+    SigningProfileRepository,
 };
 use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
@@ -14,12 +15,15 @@ mod client;
 mod keys;
 pub mod memory;
 mod profiles;
+mod sessions;
 
+pub use client::SignContext;
 pub use keys::{INVALID_KEY, KEY_PREFIX, check_key_id, generate_key, hash_key, url_host};
 pub use profiles::{
     PAGE_MODES, SIGNATURE_LEVELS, apply_profile, check_profile_id, signing_for_level,
     validate_profile,
 };
+pub use sessions::{NewSession, SESSION_TICKET_PREFIX, SessionTicket};
 
 /// Source of a document on the server.
 #[derive(Debug, Clone)]
@@ -67,6 +71,12 @@ pub struct ServerUseCases {
     /// Signing profiles that admins manage and keys reference when signing.
     pub profiles: Arc<dyn SigningProfileRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
+    /// End users behind a system (`X-Signer-Token`).
+    pub signers: Arc<dyn SignerAuthenticator>,
+    /// DNIe sign sessions (Redis).
+    pub sessions: Arc<dyn SignSessionStore>,
+    /// Lifetime of a pending sign session.
+    pub session_ttl_secs: u64,
     /// Configured with [`Storage::Memory`](td_application::Storage::Memory).
     pub signing: SigningUseCases,
     pub validation: ValidationUseCases,

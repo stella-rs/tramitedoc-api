@@ -8,7 +8,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use api_application::ServerUseCases;
-use api_domain::{AdminAuthenticator, ApiKeyRepository, AuditLog, SigningProfileRepository};
+use api_domain::{
+    AdminAuthenticator, ApiKeyRepository, AuditLog, SignSessionStore, SignerAuthenticator,
+    SigningProfileRepository,
+};
 use td_application::{
     CertificateUseCases, SigningConfig, SigningUseCases, Storage, ValidationUseCases,
 };
@@ -27,6 +30,8 @@ pub struct ApiDeps {
     pub audit: Arc<dyn AuditLog>,
     pub profiles: Arc<dyn SigningProfileRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
+    pub signers: Arc<dyn SignerAuthenticator>,
+    pub sessions: Arc<dyn SignSessionStore>,
     pub downloader: Arc<dyn Downloader>,
     pub trust: Arc<dyn TrustList>,
     pub revocation: Option<Arc<dyn RevocationSource>>,
@@ -97,6 +102,9 @@ pub fn use_cases(settings: &Settings, deps: ApiDeps, agent_version: &str) -> Ser
         audit: deps.audit,
         profiles: deps.profiles,
         admins: deps.admins,
+        signers: deps.signers,
+        sessions: deps.sessions,
+        session_ttl_secs: settings.redis.session_ttl_secs,
         signing,
         validation,
         downloader: deps.downloader,

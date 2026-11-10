@@ -1,0 +1,90 @@
+//! DNIe sign sessions: the API prepares a document, the user's agent signs it and the API verifies the result.
+
+use crate::{BoxFuture, Micros, Result, SignerIdentity};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionStatus {
+    /// Waiting for the agent.
+    Pending,
+    /// Signed and verified; the result can be downloaded.
+    Signed,
+    /// The agent's result was rejected (see `error`).
+    Failed,
+}
+
+impl SessionStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Signed => "signed",
+            Self::Failed => "failed",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "pending" => Some(Self::Pending),
+            "signed" => Some(Self::Signed),
+            "failed" => Some(Self::Failed),
+            _ => None,
+        }
+    }
+}
+
+/// Signing parameters the agent applies (already merged with the profile).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SessionOptions {
+    pub visto_bueno: bool,
+    pub motivo: String,
+    pub cargo: String,
+    pub lugar: String,
+    pub page_mode: String,
+    pub pages: Vec<i64>,
+    pub stamp_x: f64,
+    pub stamp_y: f64,
+    pub vb_orden: u32,
+    pub tsa_url: String,
+    pub logo_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SignSession {
+    pub id: String,
+    pub api_key_id: String,
+    /// Hex SHA-256 of the ticket the agent presents (the ticket itself is never stored).
+    pub ticket_hash: String,
+    pub signer: SignerIdentity,
+    pub filename: String,
+    pub options: SessionOptions,
+    /// Hex SHA-256 of the original PDF.
+    pub original_hash: String,
+    /// Signatures the agent must add (one per stamped page).
+    pub expected_signatures: usize,
+    pub status: SessionStatus,
+    pub error: Option<String>,
+    pub created_at: Micros,
+    pub expires_at: Micros,
+}
+
+/// Short-lived session storage (Redis in production): metadata, original and signed PDF.
+pub trait SignSessionStore: Send + Sync {
+    /// Stores a new session with its original PDF for `ttl_secs`.
+    fn create<'a>(
+        &'a self,
+        session: &'a SignSession,
+        original: &'a [u8],
+        ttl_secs: u64,
+    ) -> BoxFuture<'a, Result<()>>;
+    fn get<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<SignSession>>>;
+    fn original<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<Vec<u8>>>>;
+    /// Takes the one-time completion slot; false if another completion already took it.
+    fn claim_completion<'a>(&'a self, id: &'a str, ttl_secs: u64) -> BoxFuture<'a, Result<bool>>;
+    /// Final state, with the signed PDF when it succeeded, kept for `ttl_secs`.
+    fn finish<'a>(
+        &'a self,
+        session: &'a SignSession,
+        signed: Option<&'a [u8]>,
+        ttl_secs: u64,
+    ) -> BoxFuture<'a, Result<()>>;
+    fn signed<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<Vec<u8>>>>;
+}

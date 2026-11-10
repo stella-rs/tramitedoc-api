@@ -3,6 +3,12 @@
 pub use td_domain::ports::BoxFuture;
 pub use td_domain::{DomainError, Result};
 
+mod sessions;
+mod signer;
+
+pub use sessions::{SessionOptions, SessionStatus, SignSession, SignSessionStore};
+pub use signer::{SignerAuthenticator, SignerIdentity};
+
 /// Microseconds since the epoch (UTC).
 pub type Micros = i64;
 
@@ -13,6 +19,8 @@ pub struct ApiKey {
     pub is_active: bool,
     /// Only PFX files from the key's allowed domains are accepted.
     pub check_domains: bool,
+    /// Every signature must carry a Zitadel-verified user (`X-Signer-Token`).
+    pub require_signer: bool,
     pub created_at: Micros,
     pub last_used_at: Option<Micros>,
     /// `None` means no expiration.
@@ -32,6 +40,7 @@ pub struct NewApiKey {
     /// Hex SHA-256 of the plaintext key (the plaintext is never stored).
     pub key_hash: String,
     pub check_domains: bool,
+    pub require_signer: bool,
     pub expires_at: Option<Micros>,
 }
 
@@ -40,13 +49,17 @@ pub struct NewApiKey {
 pub struct ApiKeyUpdate {
     pub name: Option<String>,
     pub check_domains: Option<bool>,
+    pub require_signer: Option<bool>,
     /// `Some(None)` removes the expiration.
     pub expires_at: Option<Option<Micros>>,
 }
 
 impl ApiKeyUpdate {
     pub fn is_empty(&self) -> bool {
-        self.name.is_none() && self.check_domains.is_none() && self.expires_at.is_none()
+        self.name.is_none()
+            && self.check_domains.is_none()
+            && self.require_signer.is_none()
+            && self.expires_at.is_none()
     }
 }
 
@@ -60,6 +73,8 @@ pub struct AllowedDomain {
 pub enum AuditAction {
     SignDocument,
     SignMembreteDocument,
+    /// DNIe signature through a sign session (agent on the user's PC).
+    SignSession,
 }
 
 impl AuditAction {
@@ -67,6 +82,7 @@ impl AuditAction {
         match self {
             Self::SignDocument => "sign_document",
             Self::SignMembreteDocument => "sign_membrete_document",
+            Self::SignSession => "sign_session",
         }
     }
 }
@@ -83,6 +99,17 @@ pub struct NewAuditEntry {
     pub pages_stamped: i32,
     pub success: bool,
     pub error: Option<String>,
+    pub details: AuditDetails,
+}
+
+/// 2.x audit fields: who signed, with which certificate and from where; all optional for 1.x rows.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AuditDetails {
+    pub signer: Option<SignerIdentity>,
+    pub cert_subject: Option<String>,
+    pub cert_serial: Option<String>,
+    pub client_ip: Option<String>,
+    pub session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +124,7 @@ pub struct AuditEntry {
     pub pages_stamped: Option<i32>,
     pub success: bool,
     pub error: Option<String>,
+    pub details: AuditDetails,
     pub time: Micros,
 }
 

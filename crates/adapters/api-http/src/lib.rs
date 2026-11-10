@@ -1,11 +1,14 @@
-//! Server-mode REST API compatible with 1.x FastAPI (contract in `contracts/rest/session.json`); API key auth, Zitadel `admin` JWT for `/api/admin/*` (keys, audit, signing profiles).
+//! Server-mode REST API compatible with 1.x FastAPI (contract in `contracts/rest/session.json`); API key auth, Zitadel `admin` JWT for `/api/admin/*`, 2.x DNIe sign sessions.
 
 mod admin;
 mod admin_profiles;
 mod certificates;
+mod context;
+pub use context::SIGNER_HEADER;
 mod error;
 mod extract;
 pub mod format;
+mod sessions;
 mod signing;
 
 use std::sync::Arc;
@@ -41,6 +44,11 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
         .route("/api/sign-membrete", post(signing::sign_membrete))
         .route("/api/signatures", post(signing::list_signatures))
         .route("/api/validate", post(signing::validate_document))
+        .route("/api/sign-sessions", post(sessions::create))
+        .route("/api/sign-sessions/{id}", get(sessions::status))
+        .route("/api/sign-sessions/{id}/result", get(sessions::result))
+        .route("/api/sign-sessions/{id}/document", get(sessions::document))
+        .route("/api/sign-sessions/{id}/complete", post(sessions::complete))
         .route(
             "/api/certificate-details",
             post(certificates::certificate_details),

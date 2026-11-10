@@ -3,7 +3,7 @@
 # Workspace version, image name and phony targets
 VERSION := $(shell cargo metadata --no-deps --format-version 1 2>/dev/null | sed -n 's/.*"name":"tramitedoc-api","version":"\([^"]*\)".*/\1/p')
 IMAGE ?= tramitedoc-api
-.PHONY: help version setup dev build docker check fmt lint test test-db db/up db/down agent-rev clean
+.PHONY: help version setup dev build docker check fmt lint test test-db test-redis db/up db/down agent-rev clean
 
 # Info
 help:
@@ -43,9 +43,13 @@ test-db:
 	@test -n "$(TD_TEST_DATABASE_URL)" || (echo "Falta TD_TEST_DATABASE_URL (base desechable)"; exit 1)
 	cargo test -p api-postgres --locked
 
-# Development database
+test-redis:
+	@test -n "$(TD_TEST_REDIS_URL)" || (echo "Falta TD_TEST_REDIS_URL (p. ej. redis://localhost:6380/15)"; exit 1)
+	cargo test -p api-redis --locked
+
+# Development PostgreSQL and Redis (Docker)
 db/up:
-	docker compose up -d --wait tramitedoc-db
+	docker compose up -d --wait tramitedoc-db tramitedoc-redis
 
 db/down:
 	docker compose down

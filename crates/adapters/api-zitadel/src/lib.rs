@@ -1,9 +1,9 @@
-//! Server-mode admins via Zitadel JWT (1.x `auth.py`): OIDC discovery, 1 h JWKS cache, `admin` role; closed without a project id (1.x fix).
+//! Zitadel JWTs (1.x `auth.py`): OIDC discovery, 1 h JWKS cache; admins need the `admin` role, signers an accepted audience; closed without a project id (1.x fix).
 
 use std::time::{Duration, Instant};
 
 use api_domain::BoxFuture;
-use api_domain::{Admin, AdminAuthenticator};
+use api_domain::{Admin, AdminAuthenticator, SignerAuthenticator, SignerIdentity};
 use api_domain::{DomainError, Result};
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::jwk::JwkSet;
@@ -30,7 +30,15 @@ pub struct ZitadelConfig {
     /// Expected `aud`; empty = not checked (like 1.x).
     pub client_id: String,
     pub project_id: String,
+    /// `aud` values accepted for signer tokens (system client ids or project ids); empty = the project id.
+    pub signer_audiences: Vec<String>,
+    /// User metadata key (or plain claim) that holds the DNI.
+    pub dni_claim: String,
 }
+
+const METADATA_CLAIM: &str = "urn:zitadel:iam:user:metadata";
+/// `amr` values that mean a second factor or a passkey.
+const STRONG_AMR: [&str; 4] = ["mfa", "otp", "u2f", "user"];
 
 #[derive(Default)]
 struct Cache {
@@ -159,15 +167,8 @@ impl ZitadelVerifier {
         DecodingKey::from_jwk(&jwk).map_err(|e| not_authorized("JWK", e))
     }
 
-    async fn verify(&self, token: &str) -> Result<Admin> {
-        if self.cfg.issuer.is_empty() {
-            return Err(DomainError::internal("ZITADEL_ISSUER no configurado"));
-        }
-        if self.cfg.project_id.is_empty() {
-            return Err(DomainError::internal(
-                "ZITADEL_PROJECT_ID no configurado: la administración está deshabilitada",
-            ));
-        }
+    /// Verified claims; `audiences` empty = `aud` not checked.
+    async fn claims(&self, token: &str, audiences: &[String]) -> Result<Value> {
         let header = decode_header(token).map_err(|e| invalid(e.kind()))?;
         if !ALGORITHMS.contains(&header.alg) {
             return Err(invalid(&ErrorKind::InvalidAlgorithm));
@@ -182,14 +183,30 @@ impl ZitadelVerifier {
             .collect();
         v.leeway = 0;
         v.set_issuer(&[&self.cfg.issuer]);
-        if self.cfg.client_id.is_empty() {
+        if audiences.is_empty() {
             v.validate_aud = false;
         } else {
-            v.set_audience(&[&self.cfg.client_id]);
+            v.set_audience(audiences);
         }
-        let claims = decode::<Value>(token, &key, &v)
+        Ok(decode::<Value>(token, &key, &v)
             .map_err(|e| invalid(e.kind()))?
-            .claims;
+            .claims)
+    }
+
+    async fn verify(&self, token: &str) -> Result<Admin> {
+        if self.cfg.issuer.is_empty() {
+            return Err(DomainError::internal("ZITADEL_ISSUER no configurado"));
+        }
+        if self.cfg.project_id.is_empty() {
+            return Err(DomainError::internal(
+                "ZITADEL_PROJECT_ID no configurado: la administración está deshabilitada",
+            ));
+        }
+        let audiences: Vec<String> = Some(self.cfg.client_id.clone())
+            .filter(|c| !c.is_empty())
+            .into_iter()
+            .collect();
+        let claims = self.claims(token, &audiences).await?;
 
         let role_claim = format!("urn:zitadel:iam:org:project:{}:roles", self.cfg.project_id);
         if claims[&role_claim].get("admin").is_none() {
@@ -198,6 +215,57 @@ impl ZitadelVerifier {
         Ok(Admin {
             subject: claims["sub"].as_str().unwrap_or_default().to_string(),
         })
+    }
+    async fn verify_signer(&self, token: &str) -> Result<SignerIdentity> {
+        let mut audiences = self.cfg.signer_audiences.clone();
+        if audiences.is_empty() && !self.cfg.project_id.is_empty() {
+            audiences.push(self.cfg.project_id.clone());
+        }
+        if self.cfg.issuer.is_empty() || audiences.is_empty() {
+            return Err(DomainError::internal(
+                "Firmantes no configurados: falta ZITADEL_ISSUER o ZITADEL_PROJECT_ID / signer_audiences",
+            ));
+        }
+        let claims = self.claims(token, &audiences).await?;
+        Ok(signer_from(&claims, &self.cfg.dni_claim))
+    }
+}
+
+/// Identity from verified claims: DNI from user metadata (base64, as Zitadel sends it) or a plain claim.
+pub fn signer_from(claims: &Value, dni_claim: &str) -> SignerIdentity {
+    let text = |k: &str| claims[k].as_str().unwrap_or_default().trim().to_string();
+    let metadata = claims[METADATA_CLAIM][dni_claim].as_str().map(|b64| {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD
+            .decode(b64.trim())
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .unwrap_or_else(|| b64.to_string())
+    });
+    let dni = metadata
+        .unwrap_or_else(|| text(dni_claim))
+        .trim()
+        .to_string();
+    let mfa = claims["amr"].as_array().is_some_and(|a| {
+        a.iter()
+            .any(|v| v.as_str().is_some_and(|m| STRONG_AMR.contains(&m)))
+    });
+    let name = Some(text("name"))
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| text("preferred_username"));
+    SignerIdentity {
+        subject: text("sub"),
+        name,
+        email: text("email"),
+        dni,
+        mfa,
+        auth_time: claims["auth_time"].as_i64().map(|t| t * 1_000_000),
+    }
+}
+
+impl SignerAuthenticator for ZitadelVerifier {
+    fn authenticate<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<SignerIdentity>> {
+        Box::pin(self.verify_signer(token))
     }
 }
 

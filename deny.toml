@@ -27,6 +27,8 @@ allow = [
   "Unlicense",
   "Zlib",
   "CDLA-Permissive-2.0",
+  # Boost (permissive, OSI): xxhash-rust, required by the redis client.
+  "BSL-1.0",
 ]
 
 [licenses.private]

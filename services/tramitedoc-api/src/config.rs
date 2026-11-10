@@ -15,6 +15,7 @@ pub struct Settings {
     pub server: Server,
     pub log: Log,
     pub database: Database,
+    pub redis: Redis,
     pub zitadel: Zitadel,
     pub signing: Signing,
 }
@@ -52,11 +53,23 @@ pub struct Database {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct Redis {
+    /// `redis://host:6379/0`; empty = DNIe sign sessions disabled.
+    pub url: String,
+    /// Lifetime of a pending DNIe sign session.
+    pub session_ttl_secs: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct Zitadel {
     pub issuer: String,
     pub client_id: String,
     /// Required for administration: without it /api/admin/* and AdminService stay closed.
     pub project_id: String,
+    /// `aud` accepted in `X-Signer-Token` (system client ids or project ids); empty = `project_id`.
+    pub signer_audiences: Vec<String>,
+    /// User metadata key (or claim) with the signer's DNI.
+    pub dni_claim: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -110,6 +123,7 @@ fn environment() -> Environment {
         .list_separator(",")
         .with_list_parse_key("signing.trust_anchors")
         .with_list_parse_key("server.cors_origins")
+        .with_list_parse_key("zitadel.signer_audiences")
         .try_parsing(true)
 }
 
@@ -145,6 +159,10 @@ fn defaults(
         .set_default("zitadel.issuer", "")?
         .set_default("zitadel.client_id", "")?
         .set_default("zitadel.project_id", "")?
+        .set_default("zitadel.signer_audiences", Vec::<String>::new())?
+        .set_default("zitadel.dni_claim", "dni")?
+        .set_default("redis.url", "")?
+        .set_default("redis.session_ttl_secs", 600)?
         .set_default("signing.tsl_url", DEFAULT_TSL_URL)?
         .set_default("signing.logo_url", "")?
         .set_default("signing.tsa_url", "")?
@@ -165,6 +183,7 @@ const LEGACY: &[(&str, &str)] = &[
     ("ZITADEL_ISSUER", "zitadel.issuer"),
     ("ZITADEL_CLIENT_ID", "zitadel.client_id"),
     ("ZITADEL_PROJECT_ID", "zitadel.project_id"),
+    ("REDIS_URL", "redis.url"),
     ("TSL_URL", "signing.tsl_url"),
     ("LOGO_URL", "signing.logo_url"),
     ("TSA_URL", "signing.tsa_url"),

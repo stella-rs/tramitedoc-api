@@ -61,6 +61,8 @@ pub enum Mapping {
     Certificate,
     /// `/api/admin/*`: 401, 403, 404, 409, 422 or 500.
     Admin,
+    /// `/api/sign-sessions*` (2.x): like Admin, plus 503 when Redis or the network is unavailable.
+    Sessions,
 }
 
 pub fn map(e: DomainError, mapping: Mapping) -> ApiError {
@@ -71,6 +73,13 @@ pub fn map(e: DomainError, mapping: Mapping) -> ApiError {
         (DomainError::InvalidParams(_), Mapping::Admin) => StatusCode::UNPROCESSABLE_ENTITY,
         (DomainError::NotFound(_), Mapping::Admin) => StatusCode::NOT_FOUND,
         (DomainError::Conflict(_), Mapping::Admin) => StatusCode::CONFLICT,
+        (DomainError::InvalidParams(_), Mapping::Sessions) => StatusCode::UNPROCESSABLE_ENTITY,
+        (DomainError::NotFound(_), Mapping::Sessions) => StatusCode::NOT_FOUND,
+        (DomainError::Conflict(_), Mapping::Sessions) => StatusCode::CONFLICT,
+        (DomainError::UnsupportedDocument(_), Mapping::Sessions) => {
+            StatusCode::UNPROCESSABLE_ENTITY
+        }
+        (DomainError::Unavailable(_), Mapping::Sessions) => StatusCode::SERVICE_UNAVAILABLE,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     };
     if status == StatusCode::INTERNAL_SERVER_ERROR {

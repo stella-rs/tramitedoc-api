@@ -6,7 +6,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use api_application::ServerUseCases;
-use api_domain::{ApiKeyRepository, DomainError};
+use api_application::memory::DisabledSessions;
+use api_domain::{ApiKeyRepository, DomainError, SignSessionStore};
 use api_postgres::Postgres;
 use api_zitadel::{ZitadelConfig, ZitadelVerifier};
 use cli::{Command, USAGE};
@@ -22,22 +23,45 @@ async fn connect(settings: &Settings) -> Result<Postgres, String> {
         .map_err(|e| e.to_string())
 }
 
-fn server_use_cases(settings: &Settings, db: Postgres) -> Result<ServerUseCases, String> {
+/// Redis for DNIe sign sessions; without `redis.url` they answer "disabled".
+async fn sessions(settings: &Settings) -> Result<Arc<dyn SignSessionStore>, String> {
+    if settings.redis.url.is_empty() {
+        tracing::warn!(
+            "redis.url (REDIS_URL) no configurado: la firma con DNIe (sign-sessions) queda deshabilitada"
+        );
+        return Ok(Arc::new(DisabledSessions));
+    }
+    let redis = api_redis::Redis::connect(&settings.redis.url)
+        .await
+        .map_err(|e| format!("No se pudo conectar a Redis: {e}"))?;
+    Ok(Arc::new(redis))
+}
+
+fn server_use_cases(
+    settings: &Settings,
+    db: Postgres,
+    sessions: Arc<dyn SignSessionStore>,
+) -> Result<ServerUseCases, String> {
     let db = Arc::new(db);
     let e = |e: DomainError| e.to_string();
     let z = &settings.zitadel;
+    let zitadel = Arc::new(
+        ZitadelVerifier::new(ZitadelConfig {
+            issuer: z.issuer.clone(),
+            client_id: z.client_id.clone(),
+            project_id: z.project_id.clone(),
+            signer_audiences: z.signer_audiences.clone(),
+            dni_claim: z.dni_claim.clone(),
+        })
+        .map_err(e)?,
+    );
     let deps = ApiDeps {
         keys: db.clone(),
         audit: db.clone(),
         profiles: db,
-        admins: Arc::new(
-            ZitadelVerifier::new(ZitadelConfig {
-                issuer: z.issuer.clone(),
-                client_id: z.client_id.clone(),
-                project_id: z.project_id.clone(),
-            })
-            .map_err(e)?,
-        ),
+        admins: zitadel.clone(),
+        signers: zitadel,
+        sessions,
         downloader: Arc::new(td_net::HttpDownloader::new().map_err(e)?),
         trust: Arc::new(td_net::tsl::TslClient::new(settings.signing.tsl_url.clone()).map_err(e)?),
         revocation: if settings.signing.validation_online {
@@ -108,15 +132,19 @@ async fn serve(settings: &Settings, db: Postgres) -> Result<(), String> {
         );
     }
     let listen = settings.listen()?;
-    let server = server_use_cases(settings, db.clone())?;
+    let server = server_use_cases(settings, db.clone(), sessions(settings).await?)?;
     let listener = tokio::net::TcpListener::bind(listen)
         .await
         .map_err(|e| format!("No se pudo escuchar en {listen}: {e}"))?;
     tracing::info!(version = VERSION, %listen, "Tramitedoc API iniciada (REST + gRPC)");
-    axum::serve(listener, app(server, &settings.server.cors_origins).await)
-        .with_graceful_shutdown(shutdown())
-        .await
-        .map_err(|e| e.to_string())?;
+    let app = app(server, &settings.server.cors_origins).await;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await
+    .map_err(|e| e.to_string())?;
     db.close().await;
     tracing::info!("Servidor detenido");
     Ok(())
@@ -134,6 +162,7 @@ async fn run(cmd: Command, settings: Settings) -> Result<(), String> {
         Command::CreateKey {
             name,
             check_domains,
+            require_signer,
             expires_at,
         } => {
             let expires_at = match expires_at {
@@ -143,9 +172,9 @@ async fn run(cmd: Command, settings: Settings) -> Result<(), String> {
                         .ok_or_else(|| format!("--expires-at debe ser ISO 8601: {s}"))?,
                 ),
             };
-            let server = server_use_cases(&settings, db)?;
+            let server = server_use_cases(&settings, db, Arc::new(DisabledSessions))?;
             let (raw, _) = server
-                .create_key(&name, check_domains, expires_at)
+                .create_key(&name, check_domains, require_signer, expires_at)
                 .await
                 .map_err(|e| e.to_string())?;
             println!("\nAPI Key creada para '{name}':\n  {raw}");

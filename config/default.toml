@@ -20,11 +20,21 @@ format = "json"
 url = ""
 auto_migrate = true
 
+[redis]
+# DNIe sign sessions (/api/sign-sessions); empty = disabled. Env: REDIS_URL or TRAMITEDOC__REDIS__URL.
+url = ""
+# Seconds a pending session (and its ticket) stays valid.
+session_ttl_secs = 600
+
 [zitadel]
 issuer = "https://auth.regionayacucho.gob.pe"
 client_id = ""
 # Required for administration: without it /api/admin/* and AdminService stay closed.
 project_id = ""
+# `aud` accepted in X-Signer-Token (client ids of the systems' Zitadel apps, or project ids); empty = project_id.
+signer_audiences = []
+# User metadata key (Zitadel sends it base64 in urn:zitadel:iam:user:metadata) or plain claim with the DNI.
+dni_claim = "dni"
 
 [signing]
 tsl_url = "http://iofe.indecopi.gob.pe/TSL/tsl-pe.xml"

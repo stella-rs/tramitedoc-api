@@ -1,4 +1,4 @@
-# Local server: `docker compose up -d tramitedoc-db` (DB only; `make setup` and `make dev` do it) or `GITHUB_TOKEN=$(gh auth token) docker compose up -d --build` (DB + REST/gRPC on :8000).
+# Local server: `docker compose up -d tramitedoc-db tramitedoc-redis` (DB + Redis; `make setup` and `make dev` do it) or `GITHUB_TOKEN=$(gh auth token) docker compose up -d --build` (DB + REST/gRPC on :8000).
 
 services:
   tramitedoc-db:
@@ -19,6 +19,19 @@ services:
       retries: 10
     restart: unless-stopped
 
+  tramitedoc-redis:
+    image: redis:7-alpine
+    container_name: tramitedoc-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   tramitedoc-api:
     build:
       context: .
@@ -31,10 +44,13 @@ services:
         required: false
     environment:
       DATABASE_URL: postgresql://tramitedoc:${DB_PASSWORD:-tramitedoc_dev}@tramitedoc-db:5432/tramitedoc
+      REDIS_URL: redis://tramitedoc-redis:6379/0
     ports:
       - "8000:8000"
     depends_on:
       tramitedoc-db:
+        condition: service_healthy
+      tramitedoc-redis:
         condition: service_healthy
     restart: unless-stopped
 

@@ -9,6 +9,7 @@ use chrono::{DateTime, Utc};
 use sqlx::postgres::{PgPool, PgPoolOptions, PgRow};
 use sqlx::{Row, migrate::Migrator};
 
+mod audit;
 mod profiles;
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
@@ -27,12 +28,11 @@ pub(crate) fn micros(t: DateTime<Utc>) -> Micros {
     t.timestamp_micros()
 }
 
-fn from_micros(us: Micros) -> DateTime<Utc> {
+pub(crate) fn from_micros(us: Micros) -> DateTime<Utc> {
     DateTime::from_timestamp_micros(us).unwrap_or_default()
 }
 
-const KEY_COLUMNS: &str =
-    "id::text AS id, name, is_active, check_domains, created_at, last_used_at, expires_at";
+const KEY_COLUMNS: &str = "id::text AS id, name, is_active, check_domains, require_signer, created_at, last_used_at, expires_at";
 
 fn key_row(r: &PgRow) -> std::result::Result<ApiKey, sqlx::Error> {
     Ok(ApiKey {
@@ -40,6 +40,7 @@ fn key_row(r: &PgRow) -> std::result::Result<ApiKey, sqlx::Error> {
         name: r.try_get("name")?,
         is_active: r.try_get("is_active")?,
         check_domains: r.try_get("check_domains")?,
+        require_signer: r.try_get("require_signer")?,
         created_at: micros(r.try_get("created_at")?),
         last_used_at: r
             .try_get::<Option<DateTime<Utc>>, _>("last_used_at")?
@@ -87,13 +88,14 @@ impl ApiKeyRepository for Postgres {
     fn insert(&self, k: NewApiKey) -> BoxFuture<'_, Result<ApiKey>> {
         Box::pin(async move {
             let sql = format!(
-                "INSERT INTO api_keys (name, key_hash, check_domains, expires_at) \
-                 VALUES ($1, $2, $3, $4) RETURNING {KEY_COLUMNS}"
+                "INSERT INTO api_keys (name, key_hash, check_domains, require_signer, expires_at) \
+                 VALUES ($1, $2, $3, $4, $5) RETURNING {KEY_COLUMNS}"
             );
             let row = sqlx::query(&sql)
                 .bind(&k.name)
                 .bind(&k.key_hash)
                 .bind(k.check_domains)
+                .bind(k.require_signer)
                 .bind(k.expires_at.map(from_micros))
                 .fetch_one(&self.pool)
                 .await
@@ -155,7 +157,8 @@ impl ApiKeyRepository for Postgres {
                 "UPDATE api_keys SET \
                    name = COALESCE($2, name), \
                    check_domains = COALESCE($3, check_domains), \
-                   expires_at = CASE WHEN $4 THEN $5 ELSE expires_at END \
+                   expires_at = CASE WHEN $4 THEN $5 ELSE expires_at END, \
+                   require_signer = COALESCE($6, require_signer) \
                  WHERE id = $1::uuid",
             )
             .bind(id)
@@ -163,6 +166,7 @@ impl ApiKeyRepository for Postgres {
             .bind(u.check_domains)
             .bind(u.expires_at.is_some())
             .bind(u.expires_at.flatten().map(from_micros))
+            .bind(u.require_signer)
             .execute(&self.pool)
             .await
             .map_err(db)?;
@@ -248,63 +252,6 @@ impl ApiKeyRepository for Postgres {
             .await
             .map_err(db)?;
             Ok(row.is_some())
-        })
-    }
-}
-
-impl AuditLog for Postgres {
-    fn record(&self, e: NewAuditEntry) -> BoxFuture<'_, Result<()>> {
-        Box::pin(async move {
-            sqlx::query(
-                "INSERT INTO sign_audit \
-                   (api_key_id, action, pfx_domain, pdf_hash, pages_stamped, success, error) \
-                 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)",
-            )
-            .bind(e.api_key_id.as_deref())
-            .bind(e.action.as_str())
-            .bind(e.pfx_domain.as_deref())
-            .bind(e.pdf_hash.as_deref())
-            .bind(e.pages_stamped)
-            .bind(e.success)
-            .bind(e.error.as_deref())
-            .execute(&self.pool)
-            .await
-            .map_err(db)?;
-            Ok(())
-        })
-    }
-
-    fn list(&self, limit: i64, offset: i64) -> BoxFuture<'_, Result<Vec<AuditEntry>>> {
-        Box::pin(async move {
-            let rows = sqlx::query(
-                "SELECT s.id, s.api_key_id::text AS api_key_id, k.name AS key_name, \
-                        s.action, s.pfx_domain, s.pdf_hash, s.pages_stamped, s.success, \
-                        s.error, s.ts \
-                 FROM sign_audit s LEFT JOIN api_keys k ON k.id = s.api_key_id \
-                 ORDER BY s.ts DESC, s.id DESC LIMIT $1 OFFSET $2",
-            )
-            .bind(limit)
-            .bind(offset)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(db)?;
-            rows.iter()
-                .map(|r| {
-                    Ok(AuditEntry {
-                        id: r.try_get("id")?,
-                        api_key_id: r.try_get("api_key_id")?,
-                        key_name: r.try_get("key_name")?,
-                        action: r.try_get("action")?,
-                        pfx_domain: r.try_get("pfx_domain")?,
-                        pdf_hash: r.try_get("pdf_hash")?,
-                        pages_stamped: r.try_get("pages_stamped")?,
-                        success: r.try_get("success")?,
-                        error: r.try_get("error")?,
-                        time: micros(r.try_get("ts")?),
-                    })
-                })
-                .collect::<std::result::Result<_, sqlx::Error>>()
-                .map_err(db)
         })
     }
 }

@@ -8,6 +8,10 @@ use api_domain::*;
 use td_domain::Result;
 use td_domain::ports::BoxFuture;
 
+mod sessions;
+
+pub use sessions::{DisabledSessions, MemorySessions, StaticSigners};
+
 fn now() -> Micros {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -54,7 +58,7 @@ impl MemoryKeys {
     }
 }
 
-fn ready<'a, T: Send + 'a>(v: T) -> BoxFuture<'a, T> {
+pub(crate) fn ready<'a, T: Send + 'a>(v: T) -> BoxFuture<'a, T> {
     Box::pin(std::future::ready(v))
 }
 
@@ -65,6 +69,7 @@ impl ApiKeyRepository for MemoryKeys {
             name: new.name,
             is_active: true,
             check_domains: new.check_domains,
+            require_signer: new.require_signer,
             created_at: now(),
             last_used_at: None,
             expires_at: new.expires_at,
@@ -106,6 +111,9 @@ impl ApiKeyRepository for MemoryKeys {
                 }
                 if let Some(c) = u.check_domains {
                     r.key.check_domains = c;
+                }
+                if let Some(c) = u.require_signer {
+                    r.key.require_signer = c;
                 }
                 if let Some(e) = u.expires_at {
                     r.key.expires_at = e;
@@ -209,6 +217,7 @@ impl AuditLog for MemoryAudit {
                 pages_stamped: Some(e.pages_stamped),
                 success: e.success,
                 error: e.error.clone(),
+                details: e.details.clone(),
                 time: now(),
             })
             .collect();

@@ -106,6 +106,7 @@ fn verifier(iss: &str, client_id: &str, project: &str) -> ZitadelVerifier {
         issuer: iss.into(),
         client_id: client_id.into(),
         project_id: project.into(),
+        ..Default::default()
     })
     .unwrap()
 }

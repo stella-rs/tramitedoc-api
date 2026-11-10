@@ -47,6 +47,13 @@ La prueba es `services/tramitedoc-api/tests/contract_rest.rs`.
 | `sign-source-404`, `audit` | La 1.x repetía la frase del servidor (`HTTP Error 404: File not found`); la 2.x usa la estándar (`Not Found`). Se compara `HTTP Error 404`. |
 | `create-key-with-options`, `list-keys-options`, `get-key-options` | **Corrección**: la 2.x respeta `check_domains` y `expires_at` al crear la key; la 1.x los ignoraba. |
 
+Campos que la 2.x **agrega** sin cambiar los de la 1.x (la prueba no los compara):
+
+- Auditoría: `signer` (usuario de Zitadel: `sub`, `name`, `email`, `dni`, `mfa`), `cert_subject`,
+  `cert_serial`, `client_ip` y `session_id`, solo cuando existen.
+- Keys: `require_signer`, solo cuando está activo.
+- Endpoints nuevos `/api/sign-sessions*` (firma con DNIe) y la cabecera opcional `X-Signer-Token`.
+
 Otras diferencias que la sesión no cubre:
 
 - **Sin `ZITADEL_PROJECT_ID`**, la 1.x no verificaba el rol y cualquier usuario

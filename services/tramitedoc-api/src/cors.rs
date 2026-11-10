@@ -49,7 +49,11 @@ pub fn cors(origins: &[String]) -> Option<CorsLayer> {
                 Method::DELETE,
                 Method::OPTIONS,
             ])
-            .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+            .allow_headers([
+                header::AUTHORIZATION,
+                header::CONTENT_TYPE,
+                HeaderName::from_static(api_http::SIGNER_HEADER),
+            ])
             .expose_headers(EXPOSED.map(HeaderName::from_static)),
     )
 }
