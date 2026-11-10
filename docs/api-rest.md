@@ -88,6 +88,22 @@ La API usa dos esquemas de autenticación según el tipo de endpoint:
 | ---------------------- | ----------- | --------------------------------- |
 | Firma (`/api/sign*`)   | API Key     | `Authorization: Bearer tda_<key>` |
 | Admin (`/api/admin/*`) | JWT Zitadel | `Authorization: Bearer <jwt>`     |
+| Agente en una sesión DNIe (`…/document`, `…/complete`) | Ticket de un solo uso | `Authorization: Bearer tds_<ticket>` |
+
+### Usuario firmante (`X-Signer-Token`, 2.x)
+
+Los sistemas cuyos usuarios entran con **Zitadel** mandan, además de su API key, el token del
+usuario (JWT de acceso o ID token) en `X-Signer-Token`. La API lo valida con las claves de Zitadel
+y registra en la auditoría quién firmó (`sub`, nombre, correo, DNI y si entró con segundo factor).
+
+- `aud` debe ser uno de `zitadel.signer_audiences` (client ids de las apps de los sistemas o ids
+  de proyecto; vacío = `zitadel.project_id`).
+- El DNI sale de los metadatos del usuario (`urn:zitadel:iam:user:metadata`, clave
+  `zitadel.dni_claim`, por defecto `dni`; el sistema pide el scope `urn:zitadel:iam:user:metadata`)
+  o de un claim con ese nombre.
+- Una key creada con `require_signer: true` rechaza (401) toda firma sin `X-Signer-Token`.
+- Los sistemas **sin Zitadel** (login propio) no mandan la cabecera: firman con el agente en la PC
+  del usuario (certificados de la máquina o DNIe) como siempre, o con su key si no la exige.
 
 ### Gestión de API Keys
 
@@ -618,7 +634,57 @@ Cada firma queda registrada automáticamente en la tabla `sign_audit`:
 | `error`         | Mensaje de error si falló                     |
 | `ts`            | Timestamp de la operación                     |
 
+Campos de la 2.x, presentes solo cuando existen: `signer` (usuario de Zitadel: `sub`, `name`,
+`email`, `dni`, `mfa`), `cert_subject` y `cert_serial` (certificado de la firma), `client_ip`
+(primer `X-Forwarded-For`, `X-Real-IP` o el par TCP) y `session_id` (firma con DNIe).
+
 ---
+
+## Firma con DNIe (sesiones, 2.x)
+
+Para usuarios de Zitadel que firman con su **DNIe**. El documento lo prepara la API, el agente en
+la PC del usuario lo firma y la API **verifica el resultado** antes de aceptarlo. Necesita Redis
+(`redis.url` / `REDIS_URL`; sin él estos endpoints responden 503).
+
+1. El backend del sistema crea la sesión con su API key y el token del usuario:
+
+   ```bash
+   curl -X POST https://api.firma.regionayacucho.gob.pe/api/sign-sessions \
+     -H "Authorization: Bearer tda_<KEY>" -H "X-Signer-Token: <jwt del usuario>" \
+     -H "Content-Type: application/json" \
+     -d '{"url": "https://mi-servidor/oficio.pdf", "filename": "oficio.pdf", "profile_id": "<uuid>"}'
+   ```
+
+   Acepta los mismos campos de documento que `/api/sign` (sin `pfx_*` ni `certificate_id`). El
+   usuario debe tener DNI en Zitadel (si no, 403). **201:**
+
+   ```json
+   {
+     "session_id": "6f1c…", "status": "pending", "filename": "oficio.pdf",
+     "expected_signatures": 1,
+     "signer": {"sub": "…", "name": "Juan Pérez", "email": "…", "dni": "12345678"},
+     "error": null, "created_at": "…", "expires_at": "…", "ticket": "tds_…"
+   }
+   ```
+
+   El `ticket` se devuelve solo aquí; vale hasta `expires_at` (`redis.session_ttl_secs`, 600 s).
+
+2. El navegador pasa `session_id`, `ticket` y la URL de la API al agente (comando WebSocket
+   `sign_session`). El agente solo acepta APIs de su `trusted_apis`, descarga el documento
+   (`GET /api/sign-sessions/{id}/document`, con el ticket), **rechaza el certificado si su DNI no es
+   el del usuario** y devuelve el PDF firmado (`POST /api/sign-sessions/{id}/complete`,
+   `{"content": "<base64>"}`).
+
+3. La API acepta el PDF solo si: el original quedó intacto (actualización incremental), trae
+   exactamente `expected_signatures` firmas nuevas, cada una es válida y de una entidad de
+   confianza, y el DNI de cada certificado es el del usuario. Si no, la sesión queda `failed` (403
+   con el motivo). El ticket deja de valer tras el primer `complete`.
+
+4. El backend consulta `GET /api/sign-sessions/{id}` (estado) y descarga
+   `GET /api/sign-sessions/{id}/result` (PDF, mismas cabeceras que `/api/sign`) con su API key.
+   Otra key recibe 404. El resultado se guarda 10 minutos.
+
+Cada sesión completada (o rechazada) queda en la auditoría con `action: "sign_session"`.
 
 ## Diferencia con el agente WebSocket
 

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Usuario firmante con Zitadel** (`X-Signer-Token`): la API valida el token del usuario y lo
+  registra en la auditoría (sub, nombre, correo, DNI desde los metadatos, segundo factor). Keys con
+  `require_signer` rechazan firmas anónimas (`--require-signer` en `create-key`). Configuración:
+  `zitadel.signer_audiences`, `zitadel.dni_claim`.
+- **Firma con DNIe por sesiones** (`/api/sign-sessions*`): la API prepara el documento, el agente
+  lo firma en la PC del usuario (comando `sign_session`, `trusted_apis`) y la API verifica original
+  intacto, firmas válidas y de confianza y **DNI del certificado = DNI del usuario**. Nuevo
+  adaptador `api-redis` (`redis.url`/`REDIS_URL`); Redis en `compose.yml` y `make setup`/`make dev`.
+- **Auditoría** con firmante, certificado, IP y sesión (esquema `0004`); el JSON de la 1.x no cambia.
+
 - **Perfiles de firma** (modelo "agente automatizado" de Firma Perú): una API key por sistema y
   parámetros de firma administrables (`signature_level` B/T/LT, TSA, motivo, cargo, lugar,
   páginas, posición, visto bueno, logo), globales o por key. `GET/POST /api/admin/profiles` y
