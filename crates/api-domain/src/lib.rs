@@ -80,6 +80,8 @@ pub enum AuditAction {
     SignMembreteDocument,
     /// DNIe signature through a sign session (agent on the user's PC).
     SignSession,
+    /// A system reports a PDF its users signed with the agent (user declared by the system).
+    AgentReceipt,
 }
 
 impl AuditAction {
@@ -88,6 +90,7 @@ impl AuditAction {
             Self::SignDocument => "sign_document",
             Self::SignMembreteDocument => "sign_membrete_document",
             Self::SignSession => "sign_session",
+            Self::AgentReceipt => "agent_receipt",
         }
     }
 }

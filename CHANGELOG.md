@@ -15,6 +15,9 @@
   revocación comprobadas al subir y al firmar. Solo los usa el usuario de Zitadel dueño (mismo DNI
   o `allowed_subjects`) con segundo factor reciente (`certificates.max_auth_age_secs`), vía
   `certificate_id` en `/api/sign`. Tabla `server_certificates` (esquema `0005`).
+- **Comprobantes** (`POST /api/sign-receipts`): los sistemas sin Zitadel reportan el PDF firmado
+  con el agente; la API valida la última firma, compara el DNI declarado y lo audita como
+  `agent_receipt` (usuario `declarado:<id>`).
 - **Auditoría** con firmante, certificado, IP y sesión (esquema `0004`); el JSON de la 1.x no cambia.
 
 - **Perfiles de firma** (modelo "agente automatizado" de Firma Perú): una API key por sistema y

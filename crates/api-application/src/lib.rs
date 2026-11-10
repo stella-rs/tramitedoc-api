@@ -15,6 +15,7 @@ mod client;
 mod keys;
 pub mod memory;
 mod profiles;
+mod receipts;
 mod server_certs;
 mod sessions;
 
@@ -24,6 +25,7 @@ pub use profiles::{
     PAGE_MODES, SIGNATURE_LEVELS, apply_profile, check_profile_id, signing_for_level,
     validate_profile,
 };
+pub use receipts::{DeclaredUser, ReceiptCheck};
 pub use server_certs::UploadCertificate;
 pub use sessions::{NewSession, SESSION_TICKET_PREFIX, SessionTicket};
 

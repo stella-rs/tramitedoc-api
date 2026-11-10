@@ -9,6 +9,7 @@ pub use context::SIGNER_HEADER;
 mod error;
 mod extract;
 pub mod format;
+mod receipts;
 mod sessions;
 mod signing;
 
@@ -56,6 +57,7 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
                 .patch(certificates_admin::update)
                 .delete(certificates_admin::delete),
         )
+        .route("/api/sign-receipts", post(receipts::create))
         .route("/api/sign-sessions", post(sessions::create))
         .route("/api/sign-sessions/{id}", get(sessions::status))
         .route("/api/sign-sessions/{id}/result", get(sessions::result))

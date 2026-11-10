@@ -666,6 +666,32 @@ el sistema debe pedirle que vuelva a iniciar sesión (`prompt=login`, `max_age`)
 
 Los sistemas sin Zitadel no pueden usar certificados del servidor.
 
+## Comprobantes de firmas hechas con el agente (2.x)
+
+Para sistemas **sin Zitadel**: sus usuarios firman con el agente en su PC (certificados de la
+máquina o DNIe) y el backend puede reportar el PDF firmado para que quede en la auditoría central.
+
+```bash
+curl -X POST https://api.firma.regionayacucho.gob.pe/api/sign-receipts \
+  -H "Authorization: Bearer tda_<KEY>" -H "Content-Type: application/json" \
+  -d '{"content": "<PDF firmado en base64>", "user": {"id": "u7", "name": "Juan Pérez", "dni": "12345678"}}'
+```
+
+La API valida la **última firma** del PDF y responde 201:
+
+```json
+{
+  "recorded": true, "valid": true, "trusted": true, "dni_matches": true,
+  "signer": {"name": "PEREZ JUAN", "dni": "12345678", "subject": "…", "serial": "…"},
+  "problems": []
+}
+```
+
+`user` lo declara el sistema (la API no puede verificarlo): queda en la auditoría como
+`signer.sub = "declarado:<id>"` con `action: "agent_receipt"`. `success` es `false` si la firma no
+es válida, no es de confianza o el DNI del certificado no coincide con el declarado. Si el sistema
+sí manda `X-Signer-Token`, se usa el usuario verificado de Zitadel. Un PDF sin firmas responde 422.
+
 ## Firma con DNIe (sesiones, 2.x)
 
 Para usuarios de Zitadel que firman con su **DNIe**. El documento lo prepara la API, el agente en
