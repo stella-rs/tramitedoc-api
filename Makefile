@@ -1,51 +1,58 @@
-# tramitedoc-api: development targets (the CI builds and publishes the image).
+# tramitedoc-api (Rust): development targets; CI builds and publishes the image.
 
+# Workspace version, image name and phony targets
 VERSION := $(shell cargo metadata --no-deps --format-version 1 2>/dev/null | sed -n 's/.*"name":"tramitedoc-api","version":"\([^"]*\)".*/\1/p')
-IMAGE   ?= tramitedoc-api
+IMAGE ?= tramitedoc-api
+.PHONY: help version run build docker check fmt lint test test-db db/up db/down agent-rev clean
 
-.PHONY: help version check fmt lint test test-db run db db-down build docker agent-rev clean
+# Info
+help: ## Mostrar ayuda
+	@echo "tramitedoc-api v$(VERSION)"
+	@grep -E '^[a-zA-Z_/-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | expand -t 22
 
-help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
-
-version: ## Print the version
+version: ## Mostrar la versión del workspace
 	@echo $(VERSION)
 
-check: fmt lint test ## Format check, clippy and tests, like the CI
-
-fmt: ## cargo fmt --check
-	cargo fmt --all --check
-
-lint: ## clippy without warnings
-	cargo clippy --workspace --all-targets --locked -- -D warnings
-
-test: ## Unit, REST contract and gRPC end-to-end tests
-	cargo test --workspace --locked
-
-test-db: ## PostgreSQL tests (the TD_TEST_DATABASE_URL database is WIPED)
-	@test -n "$(TD_TEST_DATABASE_URL)" || (echo "Set TD_TEST_DATABASE_URL (throwaway database)"; exit 1)
-	cargo test -p api-postgres --locked
-
-run: db ## Server on :8000 (reads .env and config/)
+# Run and build
+run: db/up ## Servidor en :8000 (lee .env y config/)
 	cargo run -p tramitedoc-api -- serve
 
-db: ## Start the development PostgreSQL (Docker)
-	docker compose up -d tramitedoc-db
-
-db-down: ## Stop the development PostgreSQL
-	docker compose down
-
-build: ## Release binary in target/release
+build: ## Binario release en target/release
 	cargo build --release --locked -p tramitedoc-api
 
-docker: ## Docker image (needs GITHUB_TOKEN or gh auth to read tramitedoc-agent)
+docker: ## Imagen Docker (lee tramitedoc-agent con GITHUB_TOKEN o gh auth)
 	GITHUB_TOKEN=$${GITHUB_TOKEN:-$$(gh auth token)} docker build --secret id=github_token,env=GITHUB_TOKEN -f docker/Dockerfile -t $(IMAGE):$(VERSION) .
 
-agent-rev: ## Pin the tramitedoc-agent engine to another revision: make agent-rev REV=<sha>
-	@test -n "$(REV)" || (echo "Usage: make agent-rev REV=<sha>"; exit 1)
+# Quality (same as CI)
+check: fmt lint test ## Formato, clippy y pruebas (lo mismo que la CI)
+
+fmt: ## Verificar formato
+	cargo fmt --all --check
+
+lint: ## Clippy sin advertencias
+	cargo clippy --workspace --all-targets --locked -- -D warnings
+
+test: ## Pruebas unitarias, contrato REST y gRPC de punta a punta
+	cargo test --workspace --locked
+
+test-db: ## Pruebas de PostgreSQL (la base TD_TEST_DATABASE_URL se BORRA)
+	@test -n "$(TD_TEST_DATABASE_URL)" || (echo "Falta TD_TEST_DATABASE_URL (base desechable)"; exit 1)
+	cargo test -p api-postgres --locked
+
+# Development database
+db/up: ## Levantar el PostgreSQL de desarrollo (Docker)
+	docker compose up -d tramitedoc-db
+
+db/down: ## Detener el PostgreSQL de desarrollo
+	docker compose down
+
+# Signing engine
+agent-rev: ## Fijar el motor de tramitedoc-agent en otra revisión: make agent-rev REV=<sha>
+	@test -n "$(REV)" || (echo "Uso: make agent-rev REV=<sha>"; exit 1)
 	sed -i.bak -E 's|(tramitedoc-agent", rev = ")[0-9a-f]+|\1$(REV)|' Cargo.toml && rm -f Cargo.toml.bak
 	cargo update -p td-domain
-	@grep -c '$(REV)' Cargo.toml | xargs -I{} echo "{} dependencies pinned to $(REV)"
+	@grep -c '$(REV)' Cargo.toml | xargs -I{} echo "{} dependencias fijadas en $(REV)"
 
-clean: ## Remove build output
+# Cleanup
+clean: ## Borrar compilados
 	cargo clean
