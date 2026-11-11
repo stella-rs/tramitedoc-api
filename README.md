@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Tramitedoc" width="96"></p>
+
 # tramitedoc-api
 
 Servidor de firma digital PAdES del Gobierno Regional de Ayacucho: **API REST y gRPC en el mismo
