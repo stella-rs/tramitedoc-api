@@ -81,11 +81,16 @@ struct Norm<'a> {
 impl Norm<'_> {
     fn value(&self, v: &Value, key: &str) -> Value {
         match v {
-            Value::Object(m) => Value::Object(
-                m.iter()
-                    .map(|(k, v)| (k.clone(), self.value(v, k)))
-                    .collect::<Map<_, _>>(),
-            ),
+            // 2.x additive fields that 1.x clients ignore: every key's `slug`, and `id` in the create-key result.
+            Value::Object(m) => {
+                let created_key = m.contains_key("key") && m.contains_key("message");
+                Value::Object(
+                    m.iter()
+                        .filter(|(k, _)| *k != "slug" && !(created_key && *k == "id"))
+                        .map(|(k, v)| (k.clone(), self.value(v, k)))
+                        .collect::<Map<_, _>>(),
+                )
+            }
             Value::Array(a) => Value::Array(a.iter().map(|v| self.value(v, key)).collect()),
             Value::String(s) => Value::String(self.text(s, key)),
             other => other.clone(),
