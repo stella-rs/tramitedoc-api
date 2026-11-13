@@ -39,17 +39,18 @@ docker run --env-file .env -p 8000:8000 ghcr.io/<owner>/tramitedoc-api:2.0.0
 Por capas, como viper; cada capa pisa a la anterior:
 
 1. Valores por defecto del binario.
-2. `config/default.toml` (documenta todas las claves), `config/{TRAMITEDOC_ENV}.toml` y
-   `config/local.toml` (ignorado por git). La carpeta se cambia con `TRAMITEDOC_CONFIG_DIR`; en la
+2. `config/default.toml` (documenta todas las claves), `config/{APP_ENV}.toml` y
+   `config/local.toml` (ignorado por git). La carpeta se cambia con `APP_CONFIG_DIR`; en la
    imagen es `/etc/tramitedoc`.
 3. Las variables de la 1.x (tabla de abajo), para que los despliegues actuales sigan igual.
-4. `TRAMITEDOC__SECCION__CLAVE`, por ejemplo `TRAMITEDOC__SERVER__PORT=9000` o
-   `TRAMITEDOC__LOG__FORMAT=pretty`.
+4. `TRAMITEDOC__SECCION__CLAVE` (nombre de la 2.0.0-beta.1, se sigue aceptando).
+5. `APP__SECCION__CLAVE`, por ejemplo `APP__SERVER__PORT=9000` o `APP__LOG__FORMAT=pretty`.
+   `APP_ENV` y `APP_CONFIG_DIR` reemplazan a `TRAMITEDOC_ENV` y `TRAMITEDOC_CONFIG_DIR` (también aceptados).
 
 Los secretos (`DATABASE_URL`, credenciales) van en variables de entorno, no en los TOML.
 
 CORS (para la consola web de administración, `tramitedoc-gui`): `server.cors_origins` lista los
-orígenes permitidos, p. ej. `TRAMITEDOC__SERVER__CORS_ORIGINS=https://consola.ejemplo.gob.pe,http://localhost:5173`.
+orígenes permitidos, p. ej. `APP__SERVER__CORS_ORIGINS=https://consola.ejemplo.gob.pe,http://localhost:5173`.
 Vacía (por defecto) no agrega cabeceras CORS; `*` permite cualquier origen. Se permiten
 `GET`/`POST`/`PATCH`/`DELETE`/`OPTIONS` con las cabeceras `Authorization` y `Content-Type`, y el
 navegador puede leer `x-request-id`, `content-disposition`, `x-filename` y `x-pages-stamped`.

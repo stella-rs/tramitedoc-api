@@ -29,7 +29,7 @@ COPY --chown=tramitedoc:tramitedoc config/ /etc/tramitedoc/
 # Default stamp logos (same location as in the 1.x image).
 COPY --chown=tramitedoc:tramitedoc assets/ /home/tramitedoc/.config/tramitedoc/assets/
 USER tramitedoc
-ENV TRAMITEDOC_CONFIG_DIR=/etc/tramitedoc
+ENV APP_CONFIG_DIR=/etc/tramitedoc
 EXPOSE 8000
 ENTRYPOINT ["tramitedoc-api"]
 CMD ["serve"]

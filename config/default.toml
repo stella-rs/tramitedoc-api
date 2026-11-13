@@ -1,12 +1,12 @@
 # tramitedoc-api configuration. Precedence (lowest to highest): built-in defaults < this file <
-# config/{TRAMITEDOC_ENV}.toml < config/local.toml (git-ignored) < 1.x env vars (DATABASE_URL, ZITADEL_*, ...) <
-# TRAMITEDOC__SECTION__KEY env vars (e.g. TRAMITEDOC__SERVER__PORT=9000). Secrets belong in env vars, not here.
+# config/{APP_ENV}.toml < config/local.toml (git-ignored) < 1.x env vars (DATABASE_URL, ZITADEL_*, ...) <
+# TRAMITEDOC__SECTION__KEY (2.0 beta) < APP__SECTION__KEY env vars (e.g. APP__SERVER__PORT=9000). Secrets belong in env vars, not here.
 
 [server]
 host = "0.0.0.0"
 port = 8000
 # Browser origins allowed by CORS (e.g. the tramitedoc-gui admin console); empty = no CORS headers,
-# ["*"] = any origin. Env: TRAMITEDOC__SERVER__CORS_ORIGINS=https://consola.example,http://localhost:5173
+# ["*"] = any origin. Env: APP__SERVER__CORS_ORIGINS=https://consola.example,http://localhost:5173
 cors_origins = []
 
 [log]
@@ -16,18 +16,18 @@ level = "info"
 format = "json"
 
 [database]
-# Required to serve; set it with DATABASE_URL or TRAMITEDOC__DATABASE__URL.
+# Required to serve; set it with APP__DATABASE__URL (or DATABASE_URL).
 url = ""
 auto_migrate = true
 
 [redis]
-# DNIe sign sessions (/api/sign-sessions); empty = disabled. Env: REDIS_URL or TRAMITEDOC__REDIS__URL.
+# DNIe sign sessions (/api/sign-sessions); empty = disabled. Env: APP__REDIS__URL (or REDIS_URL).
 url = ""
 # Seconds a pending session (and its ticket) stays valid.
 session_ttl_secs = 600
 
 [certificates]
-# The master key is a secret: set it only with CERT_MASTER_KEY (or TRAMITEDOC__CERTIFICATES__MASTER_KEY), never here.
+# The master key is a secret: set it only with APP__CERTIFICATES__MASTER_KEY (or CERT_MASTER_KEY), never here.
 master_key = ""
 # Signing with a server certificate needs a second-factor Zitadel login at most this many seconds old.
 max_auth_age_secs = 3600

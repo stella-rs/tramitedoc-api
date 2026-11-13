@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Variables `APP__SECCION__CLAVE`** (p. ej. `APP__SERVER__PORT`), iguales en API, agente y consola;
+  `APP_ENV`/`APP_CONFIG_DIR`. `TRAMITEDOC__*`, `TRAMITEDOC_ENV`/`TRAMITEDOC_CONFIG_DIR` y los nombres de
+  la 1.x se siguen aceptando. `.env.example` agrupado por sección.
 - **Usuario firmante con Zitadel** (`X-Signer-Token`): la API valida el token del usuario y lo
   registra en la auditoría (sub, nombre, correo, DNI desde los metadatos, segundo factor). Keys con
   `require_signer` rechazan firmas anónimas (`--require-signer` en `create-key`). Configuración:

@@ -1,4 +1,4 @@
-//! Layered configuration (viper-like): defaults < config/default.toml < config/{TRAMITEDOC_ENV}.toml < config/local.toml < 1.x env vars < TRAMITEDOC__SECTION__KEY.
+//! Layered configuration (viper-like): defaults < config/default.toml < config/{APP_ENV}.toml < config/local.toml < 1.x env vars < TRAMITEDOC__SECTION__KEY (2.0.0-beta.1) < APP__SECTION__KEY.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -122,10 +122,11 @@ impl Settings {
             .map_err(|_| format!("server.host inválido: {}", self.server.host))
     }
 
-    /// Every layer, reading files from `TRAMITEDOC_CONFIG_DIR` (default `./config`).
+    /// Every layer, reading files from `APP_CONFIG_DIR` (default `./config`).
     pub fn load() -> Result<Self, ConfigError> {
-        let dir = std::env::var("TRAMITEDOC_CONFIG_DIR").unwrap_or_else(|_| "config".into());
-        let env = std::env::var("TRAMITEDOC_ENV").unwrap_or_default();
+        let dir = first_var(&["APP_CONFIG_DIR", "TRAMITEDOC_CONFIG_DIR"])
+            .unwrap_or_else(|| "config".into());
+        let env = first_var(&["APP_ENV", "TRAMITEDOC_ENV"]).unwrap_or_default();
         let mut builder = defaults(Config::builder())?
             .add_source(File::with_name(&format!("{dir}/default")).required(false));
         if !env.is_empty() {
@@ -134,15 +135,28 @@ impl Settings {
         builder
             .add_source(File::with_name(&format!("{dir}/local")).required(false))
             .add_source(LegacyEnv)
-            .add_source(environment())
+            .add_source(environment(LEGACY_PREFIX))
+            .add_source(environment(PREFIX))
             .build()?
             .try_deserialize()
     }
 }
 
-/// `TRAMITEDOC__SECTION__KEY`; lists are comma-separated.
-fn environment() -> Environment {
-    Environment::with_prefix("TRAMITEDOC")
+/// `APP__SECTION__KEY`, e.g. `APP__SERVER__PORT=9000`.
+pub const PREFIX: &str = "APP";
+/// 2.0.0-beta.1 name, still accepted below `APP__`.
+const LEGACY_PREFIX: &str = "TRAMITEDOC";
+
+/// First non-empty variable among `names`.
+fn first_var(names: &[&str]) -> Option<String> {
+    names
+        .iter()
+        .find_map(|n| std::env::var(n).ok().filter(|v| !v.trim().is_empty()))
+}
+
+/// `<PREFIX>__SECTION__KEY`; lists are comma-separated.
+fn environment(prefix: &str) -> Environment {
+    Environment::with_prefix(prefix)
         .prefix_separator("__")
         .separator("__")
         .list_separator(",")
@@ -288,12 +302,12 @@ mod tests {
     #[test]
     fn cors_origins_from_env_list() {
         let vars = HashMap::from([(
-            "TRAMITEDOC__SERVER__CORS_ORIGINS".to_string(),
+            "APP__SERVER__CORS_ORIGINS".to_string(),
             "https://console.test,http://localhost:5173".to_string(),
         )]);
         let s: Settings = defaults(Config::builder())
             .unwrap()
-            .add_source(environment().source(Some(vars)))
+            .add_source(environment(PREFIX).source(Some(vars)))
             .build()
             .unwrap()
             .try_deserialize()
@@ -302,5 +316,23 @@ mod tests {
             s.server.cors_origins,
             ["https://console.test", "http://localhost:5173"]
         );
+    }
+
+    #[test]
+    fn app_prefix_wins_over_2_0_beta_prefix() {
+        let vars = HashMap::from([
+            ("APP__SERVER__PORT".to_string(), "9001".to_string()),
+            ("TRAMITEDOC__SERVER__PORT".to_string(), "9000".to_string()),
+            ("TRAMITEDOC__LOG__LEVEL".to_string(), "debug".to_string()),
+        ]);
+        let s: Settings = defaults(Config::builder())
+            .unwrap()
+            .add_source(environment(LEGACY_PREFIX).source(Some(vars.clone())))
+            .add_source(environment(PREFIX).source(Some(vars)))
+            .build()
+            .unwrap()
+            .try_deserialize()
+            .unwrap();
+        assert_eq!((s.server.port, s.log.level.as_str()), (9001, "debug"));
     }
 }

@@ -44,14 +44,15 @@ CLI, igual que la 1.x: `tramitedoc-api [serve | migrate | create-key --name NOMB
 ### Configuración
 
 Por capas, como viper (`config-rs`): valores por defecto < `config/default.toml` <
-`config/{TRAMITEDOC_ENV}.toml` < `config/local.toml` < variables de la 1.x (`DATABASE_URL`,
-`ZITADEL_*`, `TSL_URL`…) < `TRAMITEDOC__SECCION__CLAVE`. Detalle en
+`config/{APP_ENV}.toml` < `config/local.toml` < variables de la 1.x (`DATABASE_URL`,
+`ZITADEL_*`, `TSL_URL`…) < `TRAMITEDOC__…` (2.0 beta) < `APP__SECCION__CLAVE`. Plantilla agrupada:
+[`.env.example`](.env.example). Detalle en
 [`docs/api-rest.md`](docs/api-rest.md#configuración).
 
 ### Logs
 
 `tracing` con salida JSON, un objeto por línea al estilo zerolog, o `pretty` para desarrollo
-(`TRAMITEDOC__LOG__FORMAT=pretty`). Cada petición lleva `x-request-id` y un span con método, ruta,
+(`APP__LOG__FORMAT=pretty`). Cada petición lleva `x-request-id` y un span con método, ruta,
 estado y latencia.
 
 ## Arquitectura

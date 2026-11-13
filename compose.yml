@@ -43,8 +43,8 @@ services:
       - path: .env
         required: false
     environment:
-      DATABASE_URL: postgresql://tramitedoc:${DB_PASSWORD:-tramitedoc_dev}@tramitedoc-db:5432/tramitedoc
-      REDIS_URL: redis://tramitedoc-redis:6379/0
+      APP__DATABASE__URL: postgresql://tramitedoc:${DB_PASSWORD:-tramitedoc_dev}@tramitedoc-db:5432/tramitedoc
+      APP__REDIS__URL: redis://tramitedoc-redis:6379/0
     ports:
       - "8000:8000"
     depends_on:
