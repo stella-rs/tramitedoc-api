@@ -197,10 +197,15 @@ impl ServerUseCases {
         }
         info!("Descargando PFX desde: {url}");
         let bytes = self.downloader.download(url).await?;
+        self.pfx_bytes_details(&bytes, password)
+    }
+
+    /// Certificate details of a `.pfx` already in memory.
+    pub fn pfx_bytes_details(&self, bytes: &[u8], password: &str) -> Result<PfxDetails> {
         // Like 1.x: an unreadable PFX is a resource error (500), not a parameter error.
         let signer = self
             .pkcs12
-            .open(&bytes, password)
+            .open(bytes, password)
             .map_err(|e| DomainError::internal(e.to_string()))?;
         let cert = ParsedCert::from_der(&signer.certificate_chain()[0].0)?;
         let now = self.clock.now_unix();

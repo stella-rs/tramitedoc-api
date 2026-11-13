@@ -18,9 +18,13 @@ mod profiles;
 mod receipts;
 mod server_certs;
 mod sessions;
+mod test_sign;
 
 pub use client::SignContext;
-pub use keys::{INVALID_KEY, KEY_PREFIX, check_key_id, generate_key, hash_key, url_host};
+pub use keys::{
+    INVALID_KEY, KEY_PREFIX, SLUG_LEN, check_key_id, generate_key, generate_slug, hash_key,
+    is_slug, url_host,
+};
 pub use profiles::{
     PAGE_MODES, SIGNATURE_LEVELS, apply_profile, check_profile_id, signing_for_level,
     validate_profile,
@@ -28,6 +32,7 @@ pub use profiles::{
 pub use receipts::{DeclaredUser, ReceiptCheck};
 pub use server_certs::UploadCertificate;
 pub use sessions::{NewSession, SESSION_TICKET_PREFIX, SessionTicket};
+pub use test_sign::{TEST_REASON, TestInput, TestRun};
 
 /// Source of a document on the server.
 #[derive(Debug, Clone)]

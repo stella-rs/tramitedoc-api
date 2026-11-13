@@ -23,6 +23,33 @@ pub fn generate_key(random: &dyn SecureRandom) -> Result<String> {
     Ok(format!("{KEY_PREFIX}{}", hex(&buf)))
 }
 
+/// Length of a key's public slug.
+pub const SLUG_LEN: usize = 18;
+const SLUG_ALPHABET: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+
+/// 18 random `[a-z0-9]` chars (rejection sampling, so every char is equally likely).
+pub fn generate_slug(random: &dyn SecureRandom) -> Result<String> {
+    let mut out = String::with_capacity(SLUG_LEN);
+    let mut buf = [0u8; 32];
+    while out.len() < SLUG_LEN {
+        random.fill(&mut buf)?;
+        for b in buf.iter().filter(|&&b| b < 252) {
+            if out.len() == SLUG_LEN {
+                break;
+            }
+            out.push(SLUG_ALPHABET[(b % 36) as usize] as char);
+        }
+    }
+    Ok(out)
+}
+
+/// 18 chars of `[a-z0-9]`.
+pub fn is_slug(s: &str) -> bool {
+    s.len() == SLUG_LEN
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
 /// `urllib.parse.urlparse(url).hostname`: lowercase host without port, userinfo or IPv6 brackets.
 pub fn url_host(url: &str) -> Option<String> {
     let rest = match url.find("://") {
@@ -62,4 +89,37 @@ pub(super) fn is_uuid(id: &str) -> bool {
             8 | 13 | 18 | 23 => c == '-',
             _ => c.is_ascii_hexdigit(),
         })
+}
+
+#[cfg(test)]
+mod slug_tests {
+    use super::*;
+
+    struct Seq(std::sync::atomic::AtomicU8);
+    impl SecureRandom for Seq {
+        fn fill(&self, buf: &mut [u8]) -> Result<()> {
+            for b in buf {
+                *b = self.0.fetch_add(7, std::sync::atomic::Ordering::Relaxed);
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn slugs_are_18_lowercase_alphanumerics() {
+        let rng = Seq(std::sync::atomic::AtomicU8::new(250));
+        for _ in 0..50 {
+            let s = generate_slug(&rng).unwrap();
+            assert!(is_slug(&s), "{s}");
+        }
+        for bad in [
+            "",
+            "abc",
+            "ABCDEFGHIJKLMNOPQR",
+            "abcdefghijklmnopq-",
+            "abcdefghijklmnopqrs",
+        ] {
+            assert!(!is_slug(bad), "{bad}");
+        }
+    }
 }

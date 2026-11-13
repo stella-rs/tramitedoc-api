@@ -68,6 +68,7 @@ impl ApiKeyRepository for MemoryKeys {
     fn insert(&self, new: NewApiKey) -> BoxFuture<'_, Result<ApiKey>> {
         let key = ApiKey {
             id: uuid_v4(),
+            slug: new.slug,
             name: new.name,
             is_active: true,
             check_domains: new.check_domains,
@@ -99,6 +100,13 @@ impl ApiKeyRepository for MemoryKeys {
         ready(Ok(rows
             .iter()
             .find(|r| r.key.id == id)
+            .map(|r| r.key.clone())))
+    }
+    fn find_by_slug<'a>(&'a self, slug: &'a str) -> BoxFuture<'a, Result<Option<ApiKey>>> {
+        let rows = self.rows.lock().unwrap();
+        ready(Ok(rows
+            .iter()
+            .find(|r| r.key.slug == slug)
             .map(|r| r.key.clone())))
     }
     fn list(&self) -> BoxFuture<'_, Result<Vec<ApiKey>>> {

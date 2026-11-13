@@ -5,7 +5,7 @@ use td_domain::{DomainError, Result};
 use tracing::info;
 
 use super::ServerUseCases;
-use super::keys::{check_key_id, generate_key, hash_key};
+use super::keys::{check_key_id, generate_key, generate_slug, hash_key, is_slug};
 
 impl ServerUseCases {
     /// Verifies the administrator token (Zitadel JWT).
@@ -26,6 +26,7 @@ impl ServerUseCases {
             .keys
             .insert(NewApiKey {
                 name: name.to_string(),
+                slug: generate_slug(self.random.as_ref())?,
                 key_hash: hash_key(&raw),
                 check_domains,
                 require_signer,
@@ -46,6 +47,21 @@ impl ServerUseCases {
             .get(id)
             .await?
             .ok_or_else(|| DomainError::not_found("Key no encontrada"))
+    }
+
+    /// Key by UUID or by slug (console URLs `/system/<slug>`), with its domains.
+    pub async fn get_key_by_ref(&self, reference: &str) -> Result<(ApiKey, Vec<AllowedDomain>)> {
+        let reference = reference.trim();
+        if !is_slug(reference) {
+            return self.get_key(reference).await;
+        }
+        let key = self
+            .keys
+            .find_by_slug(reference)
+            .await?
+            .ok_or_else(|| DomainError::not_found("Key no encontrada"))?;
+        let domains = self.keys.domains(&key.id).await?;
+        Ok((key, domains))
     }
 
     pub async fn get_key(&self, id: &str) -> Result<(ApiKey, Vec<AllowedDomain>)> {
