@@ -8,7 +8,6 @@ use config::{Config, ConfigError, Environment, File, Map, Source, Value, ValueKi
 use serde::Deserialize;
 
 pub const DEFAULT_TSL_URL: &str = "http://iofe.indecopi.gob.pe/TSL/tsl-pe.xml";
-pub const CONTACT_EMAIL: &str = "otic@regionayacucho.gob.pe";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Settings {
@@ -103,6 +102,8 @@ pub struct Signing {
     pub tsl_url: String,
     /// Default stamp logo when the request brings none.
     pub logo_url: String,
+    /// Signature `/ContactInfo`; empty = omitted.
+    pub contact_email: String,
     /// RFC 3161 timestamp authority (empty = PAdES-B-B).
     pub tsa_url: String,
     /// Installed `logo.png` / `logo-vb.png`.
@@ -206,6 +207,7 @@ fn defaults(
         .set_default("certificates.max_auth_age_secs", 3600)?
         .set_default("signing.tsl_url", DEFAULT_TSL_URL)?
         .set_default("signing.logo_url", "")?
+        .set_default("signing.contact_email", "")?
         .set_default("signing.tsa_url", "")?
         .set_default("signing.assets_path", default_assets())?
         .set_default("signing.trust_anchors", Vec::<String>::new())?

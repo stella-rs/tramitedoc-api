@@ -6,7 +6,7 @@ versiones 1.x (las keys existentes siguen valiendo), y además **gRPC** (`tramit
 en `tramitedoc-agent/proto/tramitedoc/v1`) en el mismo puerto. Diferencias con la 1.x:
 `contracts/rest/README.md`.
 
-Base URL de producción: `https://api.firma.regionayacucho.gob.pe`
+Base URL de producción: `https://api.firma.example.gob.pe`
 
 ---
 
@@ -131,7 +131,7 @@ Las keys tienen el prefijo `tda_` y se muestran **una sola vez** al crearlas.
 Verifica que el servicio esté activo. No requiere autenticación.
 
 ```bash
-curl https://api.firma.regionayacucho.gob.pe/api/health
+curl https://api.firma.example.gob.pe/api/health
 ```
 
 ```json
@@ -149,7 +149,7 @@ curl https://api.firma.regionayacucho.gob.pe/api/health
 Firma un PDF con sello de firma digital. Devuelve el PDF firmado como binario.
 
 ```bash
-curl -X POST https://api.firma.regionayacucho.gob.pe/api/sign \
+curl -X POST https://api.firma.example.gob.pe/api/sign \
   -H "Authorization: Bearer tda_<KEY>" \
   -H "Content-Type: application/json" \
   -o documento_firmado.pdf \
@@ -210,7 +210,7 @@ El nombre del archivo firmado tiene el sufijo `[F]` (ej. `documento[F].pdf`).
 **Ejemplo en JavaScript/TypeScript:**
 
 ```typescript
-const response = await fetch("https://api.firma.regionayacucho.gob.pe/api/sign", {
+const response = await fetch("https://api.firma.example.gob.pe/api/sign", {
   method: "POST",
   headers: {
     Authorization: `Bearer ${apiKey}`,
@@ -241,7 +241,7 @@ const pdfBlob = await response.blob();
 Firma la primera página con sello de membrete institucional: nombre del documento y lugar/fecha a la izquierda, bloque de firma (logo + nombre, cargo, fecha) a la derecha.
 
 ```bash
-curl -X POST https://api.firma.regionayacucho.gob.pe/api/sign-membrete \
+curl -X POST https://api.firma.example.gob.pe/api/sign-membrete \
   -H "Authorization: Bearer tda_<KEY>" \
   -H "Content-Type: application/json" \
   -o oficio_firmado.pdf \
@@ -286,7 +286,7 @@ X-Pages-Stamped: 1
 Descarga un `.pfx` desde una URL y devuelve los datos del certificado que contiene (titular, emisor, vigencia), sin firmar ningún documento. No requiere `certificate_id`: el certificado se identifica por `pfx_url`, no por un ID guardado — el servicio no persiste certificados, solo los descarga y lee al vuelo en cada llamada.
 
 ```bash
-curl -X POST https://api.firma.regionayacucho.gob.pe/api/certificate-details \
+curl -X POST https://api.firma.example.gob.pe/api/certificate-details \
   -H "Authorization: Bearer tda_<KEY>" \
   -H "Content-Type: application/json" \
   -d '{
@@ -341,7 +341,7 @@ Authorization: Bearer <jwt_zitadel>
 Crea una nueva API key. La key se muestra **una sola vez**.
 
 ```bash
-curl -X POST https://api.firma.regionayacucho.gob.pe/api/admin/keys \
+curl -X POST https://api.firma.example.gob.pe/api/admin/keys \
   -H "Authorization: Bearer <JWT>" \
   -H "Content-Type: application/json" \
   -d '{"name": "SGD Backend GORE Ayacucho", "check_domains": false}'
@@ -673,7 +673,7 @@ Para sistemas **sin Zitadel**: sus usuarios firman con el agente en su PC (certi
 máquina o DNIe) y el backend puede reportar el PDF firmado para que quede en la auditoría central.
 
 ```bash
-curl -X POST https://api.firma.regionayacucho.gob.pe/api/sign-receipts \
+curl -X POST https://api.firma.example.gob.pe/api/sign-receipts \
   -H "Authorization: Bearer tda_<KEY>" -H "Content-Type: application/json" \
   -d '{"content": "<PDF firmado en base64>", "user": {"id": "u7", "name": "Juan Pérez", "dni": "12345678"}}'
 ```
@@ -702,7 +702,7 @@ la PC del usuario lo firma y la API **verifica el resultado** antes de aceptarlo
 1. El backend del sistema crea la sesión con su API key y el token del usuario:
 
    ```bash
-   curl -X POST https://api.firma.regionayacucho.gob.pe/api/sign-sessions \
+   curl -X POST https://api.firma.example.gob.pe/api/sign-sessions \
      -H "Authorization: Bearer tda_<KEY>" -H "X-Signer-Token: <jwt del usuario>" \
      -H "Content-Type: application/json" \
      -d '{"url": "https://mi-servidor/oficio.pdf", "filename": "oficio.pdf", "profile_id": "<uuid>"}'

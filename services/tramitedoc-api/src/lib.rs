@@ -92,7 +92,7 @@ pub fn use_cases(settings: &Settings, deps: ApiDeps, agent_version: &str) -> Ser
             assets_dir: signing_cfg.assets_path.clone(),
             agent_version: agent_version.into(),
             os_name: os_name().into(),
-            contact_info: config::CONTACT_EMAIL.into(),
+            contact_info: signing_cfg.contact_email.clone(),
             default_logo_url: signing_cfg.logo_url.clone(),
             default_tsa_url: signing_cfg.tsa_url.clone(),
             storage: Storage::Memory,

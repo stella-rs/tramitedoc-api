@@ -33,7 +33,8 @@ master_key = ""
 max_auth_age_secs = 3600
 
 [zitadel]
-issuer = "https://auth.regionayacucho.gob.pe"
+# OIDC issuer, e.g. "https://auth.example.gob.pe"; required for administration and signer tokens.
+issuer = ""
 client_id = ""
 # Required for administration: without it /api/admin/* and AdminService stay closed.
 project_id = ""
@@ -45,6 +46,8 @@ dni_claim = "dni"
 [signing]
 tsl_url = "http://iofe.indecopi.gob.pe/TSL/tsl-pe.xml"
 logo_url = ""
+# Signature /ContactInfo; empty = omitted.
+contact_email = ""
 # RFC 3161 timestamp authority; empty = PAdES-B-B.
 tsa_url = ""
 # Defaults to ~/.config/tramitedoc/assets when unset.
