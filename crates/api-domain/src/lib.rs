@@ -20,6 +20,8 @@ pub type Micros = i64;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiKey {
     pub id: String,
+    /// Public 18-char `[a-z0-9]` identifier used in console URLs (`/system/<slug>`).
+    pub slug: String,
     pub name: String,
     pub is_active: bool,
     /// Only PFX files from the key's allowed domains are accepted.
@@ -42,6 +44,8 @@ impl ApiKey {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewApiKey {
     pub name: String,
+    /// 18-char `[a-z0-9]` public identifier, unique.
+    pub slug: String,
     /// Hex SHA-256 of the plaintext key (the plaintext is never stored).
     pub key_hash: String,
     pub check_domains: bool,
@@ -143,6 +147,7 @@ pub trait ApiKeyRepository: Send + Sync {
     /// Marks the last use (`last_used_at = now()`).
     fn touch<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<()>>;
     fn get<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<ApiKey>>>;
+    fn find_by_slug<'a>(&'a self, slug: &'a str) -> BoxFuture<'a, Result<Option<ApiKey>>>;
     /// Most recent first.
     fn list(&self) -> BoxFuture<'_, Result<Vec<ApiKey>>>;
     fn update<'a>(&'a self, id: &'a str, update: &'a ApiKeyUpdate) -> BoxFuture<'a, Result<()>>;

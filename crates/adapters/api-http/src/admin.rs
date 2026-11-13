@@ -26,7 +26,7 @@ pub(crate) async fn admin(api: &Api, token: &str) -> ApiResult<()> {
 /// 1.x shape; `require_signer` (2.x) appears only when on, so 1.x clients see the same JSON.
 fn key_json(k: &ApiKey) -> Value {
     let mut v = json!({
-        "id": k.id, "name": k.name, "is_active": k.is_active, "check_domains": k.check_domains,
+        "id": k.id, "slug": k.slug, "name": k.name, "is_active": k.is_active, "check_domains": k.check_domains,
         "created_at": iso_micros(k.created_at),
         "last_used_at": k.last_used_at.map(iso_micros),
         "expires_at": k.expires_at.map(iso_micros),
@@ -118,6 +118,8 @@ pub(crate) async fn create_key(
             "message": "API key creada. Guárdala, no se mostrará de nuevo.",
             "key": raw,
             "name": key.name,
+            "id": key.id,
+            "slug": key.slug,
         })),
     )
         .into_response())
@@ -142,10 +144,15 @@ pub(crate) async fn get_key(
     Bearer(token): Bearer,
 ) -> ApiResult<Json<Value>> {
     admin(&api, &token).await?;
-    let id = key_id(&raw_id)?;
+    // UUID or the console slug (`/system/<slug>`).
+    let reference = if api_application::is_slug(raw_id.trim()) {
+        raw_id.trim().to_string()
+    } else {
+        key_id(&raw_id)?
+    };
     let (key, domains) = api
         .server
-        .get_key(&id)
+        .get_key_by_ref(&reference)
         .await
         .map_err(|e| map(e, Mapping::Admin))?;
     let mut out = key_json(&key);

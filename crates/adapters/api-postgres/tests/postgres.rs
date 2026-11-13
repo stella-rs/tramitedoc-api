@@ -46,12 +46,15 @@ async fn postgres_repository() {
         .expect("la key de la 1.x sigue valiendo");
     assert_eq!(found.name, "v1");
     assert!(found.is_active && !found.check_domains && found.expires_at.is_none());
+    // 0006 backfilled a slug for the 1.x key.
+    assert!(api_application::is_slug(&found.slug), "{}", found.slug);
 
     // Creation with options (1.x ignored them).
     let k = ApiKeyRepository::insert(
         &pg,
         NewApiKey {
             name: "SGD".into(),
+            slug: "sgdslug00000000001".into(),
             key_hash: "h1".into(),
             check_domains: true,
             require_signer: false,
@@ -63,6 +66,17 @@ async fn postgres_repository() {
     assert!(k.check_domains);
     assert_eq!(k.expires_at, Some(4_102_444_800_000_000));
     assert!(k.last_used_at.is_none());
+    let by_slug = ApiKeyRepository::find_by_slug(&pg, "sgdslug00000000001")
+        .await
+        .unwrap()
+        .expect("key por slug");
+    assert_eq!(by_slug.id, k.id);
+    assert!(
+        ApiKeyRepository::find_by_slug(&pg, "zzzzzzzzzzzzzzzzzz")
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         ApiKeyRepository::list(&pg).await.unwrap()[0].id,
         k.id,

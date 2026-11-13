@@ -2,6 +2,7 @@
 
 mod admin;
 mod admin_profiles;
+mod admin_tests;
 mod certificates;
 mod certificates_admin;
 mod context;
@@ -83,6 +84,15 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
             delete(admin::remove_domain),
         )
         .route("/api/admin/audit", get(admin::audit))
+        .route("/api/admin/test-templates", get(admin_tests::templates))
+        .route(
+            "/api/admin/test-templates/{template_id}",
+            get(admin_tests::template_pdf),
+        )
+        .route(
+            "/api/admin/keys/{key_id}/test-sign",
+            post(admin_tests::test_sign),
+        )
         .route(
             "/api/admin/profiles",
             post(admin_profiles::create_profile).get(admin_profiles::list_profiles),

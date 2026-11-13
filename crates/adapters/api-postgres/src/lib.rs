@@ -33,11 +33,12 @@ pub(crate) fn from_micros(us: Micros) -> DateTime<Utc> {
     DateTime::from_timestamp_micros(us).unwrap_or_default()
 }
 
-const KEY_COLUMNS: &str = "id::text AS id, name, is_active, check_domains, require_signer, created_at, last_used_at, expires_at";
+const KEY_COLUMNS: &str = "id::text AS id, slug, name, is_active, check_domains, require_signer, created_at, last_used_at, expires_at";
 
 fn key_row(r: &PgRow) -> std::result::Result<ApiKey, sqlx::Error> {
     Ok(ApiKey {
         id: r.try_get("id")?,
+        slug: r.try_get("slug")?,
         name: r.try_get("name")?,
         is_active: r.try_get("is_active")?,
         check_domains: r.try_get("check_domains")?,
@@ -89,8 +90,8 @@ impl ApiKeyRepository for Postgres {
     fn insert(&self, k: NewApiKey) -> BoxFuture<'_, Result<ApiKey>> {
         Box::pin(async move {
             let sql = format!(
-                "INSERT INTO api_keys (name, key_hash, check_domains, require_signer, expires_at) \
-                 VALUES ($1, $2, $3, $4, $5) RETURNING {KEY_COLUMNS}"
+                "INSERT INTO api_keys (name, key_hash, check_domains, require_signer, expires_at, slug) \
+                 VALUES ($1, $2, $3, $4, $5, $6) RETURNING {KEY_COLUMNS}"
             );
             let row = sqlx::query(&sql)
                 .bind(&k.name)
@@ -98,6 +99,7 @@ impl ApiKeyRepository for Postgres {
                 .bind(k.check_domains)
                 .bind(k.require_signer)
                 .bind(k.expires_at.map(from_micros))
+                .bind(&k.slug)
                 .fetch_one(&self.pool)
                 .await
                 .map_err(db)?;
@@ -133,6 +135,18 @@ impl ApiKeyRepository for Postgres {
             let sql = format!("SELECT {KEY_COLUMNS} FROM api_keys WHERE id = $1::uuid");
             let row = sqlx::query(&sql)
                 .bind(id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(db)?;
+            row.as_ref().map(key_row).transpose().map_err(db)
+        })
+    }
+
+    fn find_by_slug<'a>(&'a self, slug: &'a str) -> BoxFuture<'a, Result<Option<ApiKey>>> {
+        Box::pin(async move {
+            let sql = format!("SELECT {KEY_COLUMNS} FROM api_keys WHERE slug = $1");
+            let row = sqlx::query(&sql)
+                .bind(slug)
                 .fetch_optional(&self.pool)
                 .await
                 .map_err(db)?;

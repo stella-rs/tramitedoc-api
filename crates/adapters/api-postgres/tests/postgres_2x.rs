@@ -25,6 +25,7 @@ async fn postgres_2x() {
         &pg,
         NewApiKey {
             name: "SGD".into(),
+            slug: "sgd2xslug000000001".into(),
             key_hash: "h".repeat(64),
             check_domains: false,
             require_signer: true,
