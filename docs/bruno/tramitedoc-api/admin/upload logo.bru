@@ -1,0 +1,22 @@
+meta {
+  name: upload logo
+  type: http
+  seq: 21
+}
+
+put {
+  url: {{BASE_URL}}/api/admin/keys/{{KEY_ID}}/logos/firma
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "png_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

@@ -53,6 +53,8 @@ Campos que la 2.x **agrega** sin cambiar los de la 1.x (la prueba no los compara
   `cert_serial`, `client_ip` y `session_id`, solo cuando existen.
 - Keys: `require_signer`, solo cuando está activo.
 - Endpoints nuevos `/api/sign-sessions*` (firma con DNIe) y la cabecera opcional `X-Signer-Token`.
+- Campo opcional `stamp_style` en `/api/sign` y endpoints nuevos `/api/admin/keys/{id}/logos*`
+  (logos por sistema); la sesión no los usa, así que no cambian ningún paso.
 
 Otras diferencias que la sesión no cubre:
 

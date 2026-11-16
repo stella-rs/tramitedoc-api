@@ -51,6 +51,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 sha2 = { version = "0.10", features = ["oid"] }
 base64 = "0.22"
+# Logo validation (already in the tree through the engine's td-stamp).
+png = "0.18"
 
 # Runtime, HTTP and gRPC
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "signal", "sync", "io-util"] }
@@ -88,3 +90,16 @@ all = { level = "warn", priority = -1 }
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# Temporary until tramitedoc-agent is pushed and the rev bumped: the engine from the local working copy (all ten together).
+[patch."https://github.com/stella-rs/tramitedoc-agent"]
+td-domain = { path = "../tramitedoc-agent/crates/td-domain" }
+td-application = { path = "../tramitedoc-agent/crates/td-application" }
+td-x509 = { path = "../tramitedoc-agent/crates/td-x509" }
+td-pades = { path = "../tramitedoc-agent/crates/td-pades" }
+td-pkcs12 = { path = "../tramitedoc-agent/crates/adapters/td-pkcs12" }
+td-net = { path = "../tramitedoc-agent/crates/adapters/td-net" }
+td-os = { path = "../tramitedoc-agent/crates/adapters/td-os" }
+td-proto = { path = "../tramitedoc-agent/crates/td-proto" }
+td-grpc = { path = "../tramitedoc-agent/crates/adapters/td-grpc" }
+td-legacy-json = { path = "../tramitedoc-agent/crates/td-legacy-json" }

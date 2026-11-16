@@ -128,6 +128,7 @@ name = "api-application"
 version = "2.0.0-beta.1"
 dependencies = [
  "api-domain",
+ "png",
  "sha2 0.10.9",
  "td-application",
  "td-domain",
@@ -195,6 +196,7 @@ name = "api-redis"
 version = "2.0.0-beta.1"
 dependencies = [
  "api-domain",
+ "base64 0.22.1",
  "redis",
  "serde",
  "serde_json",
@@ -3811,7 +3813,6 @@ dependencies = [
 [[package]]
 name = "td-application"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "sha2 0.10.9",
  "td-domain",
@@ -3824,7 +3825,6 @@ dependencies = [
 [[package]]
 name = "td-domain"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "thiserror",
 ]
@@ -3832,7 +3832,6 @@ dependencies = [
 [[package]]
 name = "td-grpc"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "prost-types",
  "td-application",
@@ -3851,7 +3850,6 @@ dependencies = [
 [[package]]
 name = "td-legacy-json"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "serde_json",
  "td-application",
@@ -3861,7 +3859,6 @@ dependencies = [
 [[package]]
 name = "td-net"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -3878,7 +3875,6 @@ dependencies = [
 [[package]]
 name = "td-os"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "chrono",
  "getrandom 0.3.4",
@@ -3893,7 +3889,6 @@ dependencies = [
 [[package]]
 name = "td-pades"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -3908,7 +3903,6 @@ dependencies = [
 [[package]]
 name = "td-pkcs12"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "p12-keystore",
  "p256 0.14.0",
@@ -3922,7 +3916,6 @@ dependencies = [
 [[package]]
 name = "td-proto"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "prost",
  "prost-types",
@@ -3935,7 +3928,6 @@ dependencies = [
 [[package]]
 name = "td-stamp"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "png",
  "skrifa",
@@ -3946,7 +3938,6 @@ dependencies = [
 [[package]]
 name = "td-x509"
 version = "2.0.0-beta.1"
-source = "git+https://github.com/stella-rs/tramitedoc-agent?rev=bd652a5#bd652a5195a8c4d7de6d8a4dd22466533e2b0b0e"
 dependencies = [
  "base64 0.22.1",
  "p256 0.14.0",
@@ -4408,6 +4399,7 @@ dependencies = [
  "chrono",
  "config",
  "dotenvy",
+ "png",
  "reqwest",
  "serde",
  "serde_json",

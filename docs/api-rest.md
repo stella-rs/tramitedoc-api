@@ -182,6 +182,7 @@ curl -X POST https://api.firma.example.gob.pe/api/sign \
 | `lugar`          | string  |     | `"Ayacucho, Peru"` | Lugar de la firma.                                                   |
 | `logo_url`       | string  |     | `""`               | URL del logo PNG para el sello.                                      |
 | `visto_bueno`    | boolean |     | `false`            | `true` = sello de Visto Bueno (izquierda, apilable).                 |
+| `stamp_style`    | string  |     | —                  | 2.x: `firma`, `visto_bueno`, `solo_logo` o `recibido`; manda sobre `visto_bueno`. Ausente = el del perfil (o `visto_bueno` decide). |
 | `page_mode`      | string  |     | `"all"`            | `"first"`, `"last"`, `"all"`, `"list"`.                              |
 | `pages`          | int[]   |     | `[]`               | Páginas específicas (base 1) cuando `page_mode` es `"list"`.         |
 | `stamp_x`        | float   |     | `0.0`              | Posición X del sello (0–1, relativo al ancho). `0.0` usa el default. |
@@ -192,6 +193,9 @@ curl -X POST https://api.firma.example.gob.pe/api/sign \
 
 Con `profile_id`, los campos que la petición deja vacíos (o en `0`/`false`) toman el valor del
 perfil; lo que trae la petición siempre manda. Ver [Perfiles de firma](#perfiles-de-firma).
+
+Logo del sello: `logo_url` de la petición > `logo_url` del perfil > [logo del sistema](#logos-del-sistema-2x)
+para el tipo de sello efectivo > logo por defecto del servidor (`signing.logo_url` / assets).
 
 **Respuesta exitosa — `200 OK`:**
 
@@ -265,7 +269,7 @@ curl -X POST https://api.firma.example.gob.pe/api/sign-membrete \
 | `lugar_y_fecha` | string | ✓   | Texto de lugar y fecha del documento (ej. `"Ayacucho, 29 de Mayo del 2026"`). |
 | `nombre_doc`    | string | ✓   | Título o número del documento (ej. `"OFICIO N° 000123-2026-GRA/GG"`).         |
 
-Los campos `visto_bueno`, `page_mode`, `pages`, `stamp_x`, `stamp_y` no aplican para este endpoint (siempre firma solo la primera página).
+Los campos `visto_bueno`, `stamp_style`, `page_mode`, `pages`, `stamp_x`, `stamp_y` no aplican para este endpoint (siempre firma solo la primera página).
 
 **Respuesta exitosa — `200 OK`:**
 
@@ -283,7 +287,7 @@ X-Pages-Stamped: 1
 
 ### `POST /api/certificate-details`
 
-Descarga un `.pfx` desde una URL y devuelve los datos del certificado que contiene (titular, emisor, vigencia), sin firmar ningún documento. No requiere `certificate_id`: el certificado se identifica por `pfx_url`, no por un ID guardado — el servicio no persiste certificados, solo los descarga y lee al vuelo en cada llamada.
+Descarga un `.pfx` desde una URL y devuelve los datos del certificado que contiene (titular, emisor, vigencia), sin firmar ningún documento. No requiere `certificate_id`: el certificado se identifica por `pfx_url`, no por un ID guardado. En este modo (`pfx_url`) el servicio no guarda el `.pfx`: lo descarga y lee al vuelo en cada llamada. Para certificados guardados en tramitedoc, ver [Certificados en el servidor](#certificados-en-el-servidor-2x).
 
 ```bash
 curl -X POST https://api.firma.example.gob.pe/api/certificate-details \
@@ -529,6 +533,7 @@ que la petición deja vacíos y fija el nivel de firma.
 | `positionx`/`positiony` | `stamp_x`/`stamp_y`    | Fracciones de la página (0–1), no puntos; `0,0` = posición por defecto. |
 | `role`                  | `cargo`                | Cargo en el sello.                                                      |
 | `imageToStamp`          | `logo_url`             | Logo PNG del sello (por URL).                                           |
+| `signatureStyle`        | `stamp_style`          | `firma`, `visto_bueno`, `solo_logo` o `recibido`.                       |
 | —                       | `lugar`, `visto_bueno` | Propios del sello de Tramitedoc.                                        |
 
 Niveles: `B` firma sin sello de tiempo; `T` agrega sello de tiempo (PAdES-B-T); `LT` además
@@ -537,7 +542,7 @@ información de validación está completa (si no, se entrega B-T). `T` y `LT` r
 perfil o la del servidor.
 
 **No soportado** (el motor de firma no lo implementa): `LTA` (se rechaza con 422; el nivel de largo
-plazo disponible es `LT`), `signatureStyle`, `stampTextSize`, `stampWordWrap`,
+plazo disponible es `LT`), `stampTextSize`, `stampWordWrap`,
 `certificationSignature` y las firmas XAdES/CAdES (solo PAdES).
 
 ### Formato
@@ -557,6 +562,7 @@ plazo disponible es `LT`), `signatureStyle`, `stampTextSize`, `stampWordWrap`,
   "stamp_x": 0.0,
   "stamp_y": 0.0,
   "visto_bueno": false,
+  "stamp_style": "firma",
   "logo_url": "",
   "created_at": "2026-11-06T14:40:02.123456+00:00",
   "updated_at": "2026-11-06T14:40:02.123456+00:00"
@@ -585,7 +591,13 @@ Más recientes primero.
 | `page_mode`                  | string  |     | `"all"` | `first`, `last`, `all`, `list`.                               |
 | `pages`                      | int[]   |     | `[]`    | Con `list`, al menos una; todas `>= 1`.                       |
 | `stamp_x`, `stamp_y`         | float   |     | `0.0`   | Entre 0 y 1.                                                  |
-| `visto_bueno`                | boolean |     | `false` |                                                               |
+| `visto_bueno`                | boolean |     | `false` | Siempre igual a `stamp_style == "visto_bueno"`.               |
+| `stamp_style`                | string  |     | —       | `firma`, `visto_bueno`, `solo_logo` o `recibido` (otro → 422). |
+
+`stamp_style` manda: si llega, fija `visto_bueno`. Si solo llega `visto_bueno` (clientes 1.x), el
+estilo se deriva (`true` → `visto_bueno`, `false` → `firma`). En `PATCH`, `visto_bueno` solo
+cambia el estilo entre `firma` y `visto_bueno` (`false` sobre `solo_logo`/`recibido` no lo toca).
+Los perfiles existentes migran con `stamp_style = visto_bueno` si tenían `visto_bueno = true`.
 
 **Respuesta — `201 Created`:** el perfil.
 
@@ -602,6 +614,54 @@ vuelve global). El resultado completo se valida otra vez. **Respuesta:** el perf
 
 **Respuesta — `204 No Content`.** Al eliminar una key de la base, sus perfiles se eliminan con ella.
 
+### Prueba de firma: `POST /api/admin/keys/{key_id}/test-sign`
+
+Firma una plantilla incluida con el certificado de prueba y valida el resultado (sin auditoría).
+Body: `{"template": "a4-1p", "profile_id": "<uuid opcional>", "stamp_style": "recibido"}`.
+`stamp_style` (2.x, opcional) solo se usa **sin** `profile_id`; con perfil manda el del perfil.
+Valor desconocido → 422. Aplica los [logos del sistema](#logos-del-sistema-2x) igual que `/api/sign`.
+La respuesta incluye `"stamp_style"`: el estilo efectivo (`firma`, `visto_bueno`, `solo_logo` o
+`recibido`).
+
+---
+
+## Logos del sistema (2.x)
+
+Cada sistema (API key) guarda sus propios logos PNG, uno por tipo: `firma`, `visto_bueno`,
+`solo_logo`, `recibido` y `membrete`. Al firmar (`/api/sign`, `/api/sign-membrete`, `test-sign` y
+sesiones DNIe), si ni la petición ni el perfil traen `logo_url`, se usa el logo del sistema del tipo
+efectivo: `membrete` en `/api/sign-membrete`; si no, el `stamp_style` efectivo (sin estilo:
+`visto_bueno` si `visto_bueno = true`, si no `firma`). Sin logo de ese tipo se usa el del servidor.
+En las sesiones DNIe se resuelve al crear la sesión y viaja al agente en
+`options.logo_png_base64` (junto con `options.stamp_style`).
+
+Requieren el JWT de administrador. `{key_id}` acepta el UUID o el slug de la key.
+Validación (`400 {"detail": "…"}`): PNG legible, máximo 512 KB y 2000 px por lado; tipo
+desconocido también es 400. Key inexistente: 404. Subir a una key revocada: 409.
+
+Formato de un logo:
+
+```json
+{
+  "kind": "firma",
+  "content_type": "image/png",
+  "size_bytes": 18234,
+  "width": 600,
+  "height": 240,
+  "sha256": "<hex>",
+  "updated_at": "2026-11-13T10:00:00.123456+00:00"
+}
+```
+
+| Método y ruta                                 | Respuesta                                                                       |
+| --------------------------------------------- | ------------------------------------------------------------------------------- |
+| `GET /api/admin/keys/{key_id}/logos`          | `200 {"logos": [ … ]}`: solo los tipos subidos, en el orden de arriba.          |
+| `GET /api/admin/keys/{key_id}/logos/{kind}`   | `200` el logo + `"png_base64"`; `404 Logo no encontrado`.                       |
+| `PUT /api/admin/keys/{key_id}/logos/{kind}`   | Body `{"png_base64": "…"}` (también `data:image/png;base64,…`). `200` el logo.  |
+| `DELETE /api/admin/keys/{key_id}/logos/{kind}`| `204`; `404 Logo no encontrado`.                                                |
+
+Tabla `system_logos` (esquema `0007`); se borran con la key.
+
 ---
 
 ## Códigos de error
@@ -614,6 +674,8 @@ vuelve global). El resultado completo se valida otra vez. **Respuesta:** el perf
 | 404  | `Key no encontrada`                                                          | El `key_id` no existe.                                                       |
 | 409  | `No se puede modificar una key revocada`                                     | Intentar actualizar/agregar dominio a una key inactiva.                      |
 | 403  | `El perfil de firma no pertenece a esta API key`                             | `profile_id` de otra key.                                                    |
+| 403  | `… requiere iniciar sesión con segundo factor` (`code: mfa_required`)        | Certificado del servidor sin segundo factor; ver [step-up](#reautenticación-requerida-step-up-rfc-9470). |
+| 403  | `El inicio de sesión es antiguo…` (`code: reauth_required`)                  | Certificado del servidor con login antiguo; ver [step-up](#reautenticación-requerida-step-up-rfc-9470). |
 | 404  | `Perfil de firma no encontrado`                                              | `profile_id` inexistente (al firmar o en `/api/admin/profiles/*`).           |
 | 409  | `Ya existe un perfil de firma llamado …`                                     | Nombre de perfil repetido para la misma key (o entre los globales).          |
 | 422  | detalle de validación                                                        | Body inválido (campos faltantes o mal formateados).                          |
@@ -662,8 +724,46 @@ certificado institucional).
 
 Para firmar, el sistema llama a `POST /api/sign` con `"certificate_id": "<uuid>"` (sin `pfx_url`) y
 el `X-Signer-Token` del usuario. Además de lo anterior, el usuario debe haber entrado **con segundo
-factor** (`amr`) hace como máximo `certificates.max_auth_age_secs` (3600 s por defecto); si no, 403 y
-el sistema debe pedirle que vuelva a iniciar sesión (`prompt=login`, `max_age`).
+factor** (`amr`) hace como máximo `certificates.max_auth_age_secs` (3600 s por defecto). No hay PIN:
+la sesión reciente con segundo factor es la autorización de cada firma. `GET /api/certificates` no
+exige segundo factor (solo lista).
+
+### Reautenticación requerida (step-up, RFC 9470)
+
+Si falta el segundo factor o el inicio de sesión es antiguo, la API responde **403** con un código
+legible por máquina en el body y un desafío `WWW-Authenticate` (RFC 9470/RFC 6750):
+
+```http
+HTTP/1.1 403 Forbidden
+WWW-Authenticate: Bearer error="insufficient_user_authentication", error_description="El inicio de sesion es antiguo: vuelva a iniciar sesion para firmar", max_age=3600
+Content-Type: application/json
+
+{"detail": "El inicio de sesión es antiguo: vuelva a iniciar sesión para firmar", "code": "reauth_required"}
+```
+
+| `code` | `detail` | Causa |
+| --- | --- | --- |
+| `mfa_required` | `Firmar con un certificado del servidor requiere iniciar sesión con segundo factor` | El token del usuario no tiene segundo factor en `amr`. |
+| `reauth_required` | `El inicio de sesión es antiguo: vuelva a iniciar sesión para firmar` | `auth_time` falta o es más antiguo que `max_age` segundos. |
+
+- `max_age` es `certificates.max_auth_age_secs`.
+- `error_description` repite el `detail` en ASCII (sin tildes, comillas escapadas), porque
+  RFC 6750 no admite otros caracteres en esa cabecera; el texto para mostrar es `detail`.
+- Los demás 403 (certificado ajeno, desactivado, vencido, revocado…) no llevan `code` ni
+  `WWW-Authenticate`: iniciar sesión otra vez no los resuelve.
+
+Qué debe hacer el sistema (p. ej. el SGD) ante `mfa_required` o `reauth_required`:
+
+1. Redirigir al usuario al login de Zitadel (authorization request OIDC) con `prompt=login` y
+   `max_age=<max_age del desafío>`, para que se autentique de nuevo en lugar de reutilizar la
+   sesión SSO.
+2. El segundo factor lo impone la **política de login de Zitadel** (organización o proyecto con
+   MFA obligatorio); el sistema no lo pide por su cuenta. Con `mfa_required` conviene avisar al
+   usuario de que debe configurar un segundo factor si aún no lo tiene.
+3. Con el token nuevo, repetir `POST /api/sign` con el mismo `certificate_id` y el nuevo
+   `X-Signer-Token`. Si vuelve el mismo `code`, mostrar el `detail` y no reintentar en bucle.
+
+Las firmas con DNIe (sesiones de firma) y con `pfx_url` no usan esta comprobación.
 
 Los sistemas sin Zitadel no pueden usar certificados del servidor.
 
@@ -708,7 +808,8 @@ la PC del usuario lo firma y la API **verifica el resultado** antes de aceptarlo
      -d '{"url": "https://mi-servidor/oficio.pdf", "filename": "oficio.pdf", "profile_id": "<uuid>"}'
    ```
 
-   Acepta los mismos campos de documento que `/api/sign` (sin `pfx_*` ni `certificate_id`). El
+   Acepta los mismos campos de documento que `/api/sign` (sin `pfx_*` ni `certificate_id`;
+   `stamp_style` inválido → 422). El
    usuario debe tener DNI en Zitadel (si no, 403). **201:**
 
    ```json

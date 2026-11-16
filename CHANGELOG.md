@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Step-up al firmar con certificados del servidor** (RFC 9470): sin segundo factor o con login
+  antiguo, `POST /api/sign` responde 403 con `code` (`mfa_required` / `reauth_required`) y
+  `WWW-Authenticate: Bearer error="insufficient_user_authentication", …, max_age=<s>`.
+- **Logos por sistema y estilo de sello** (`/api/admin/keys/{id}/logos*`): cada API key guarda un PNG
+  por tipo (`firma`, `visto_bueno`, `solo_logo`, `recibido`, `membrete`; ≤ 512 KB, ≤ 2000 px), que se
+  aplica al firmar cuando ni la petición ni el perfil traen `logo_url` (también en `test-sign` y en
+  las sesiones DNIe, como `logo_png_base64`). `stamp_style` en perfiles, `/api/sign`, sesiones y
+  `test-sign`; `visto_bueno` se mantiene sincronizado. Tabla `system_logos` (esquema `0007`).
 - **Variables `APP__SECCION__CLAVE`** (p. ej. `APP__SERVER__PORT`), iguales en API, agente y consola;
   `APP_ENV`/`APP_CONFIG_DIR`. `TRAMITEDOC__*`, `TRAMITEDOC_ENV`/`TRAMITEDOC_CONFIG_DIR` y los nombres de
   la 1.x se siguen aceptando. `.env.example` agrupado por sección.
