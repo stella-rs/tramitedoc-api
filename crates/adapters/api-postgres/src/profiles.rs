@@ -9,8 +9,8 @@ use sqlx::postgres::PgRow;
 use crate::{Postgres, db, micros};
 
 const COLUMNS: &str = "id::text AS id, api_key_id::text AS api_key_id, name, signature_level, \
-     tsa_url, reason, cargo, lugar, page_mode, pages, stamp_x, stamp_y, visto_bueno, logo_url, \
-     created_at, updated_at";
+     tsa_url, reason, cargo, lugar, page_mode, pages, stamp_x, stamp_y, visto_bueno, stamp_style, \
+     logo_url, created_at, updated_at";
 
 fn row(r: &PgRow) -> std::result::Result<SigningProfile, sqlx::Error> {
     Ok(SigningProfile {
@@ -27,6 +27,7 @@ fn row(r: &PgRow) -> std::result::Result<SigningProfile, sqlx::Error> {
         stamp_x: r.try_get("stamp_x")?,
         stamp_y: r.try_get("stamp_y")?,
         visto_bueno: r.try_get("visto_bueno")?,
+        stamp_style: r.try_get("stamp_style")?,
         logo_url: r.try_get("logo_url")?,
         created_at: micros(r.try_get("created_at")?),
         updated_at: micros(r.try_get("updated_at")?),
@@ -49,8 +50,8 @@ impl SigningProfileRepository for Postgres {
         Box::pin(async move {
             let sql = format!(
                 "INSERT INTO signing_profiles (api_key_id, name, signature_level, tsa_url, reason, \
-                   cargo, lugar, page_mode, pages, stamp_x, stamp_y, visto_bueno, logo_url) \
-                 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
+                   cargo, lugar, page_mode, pages, stamp_x, stamp_y, visto_bueno, logo_url, stamp_style) \
+                 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
                  RETURNING {COLUMNS}"
             );
             let r = sqlx::query(&sql)
@@ -67,6 +68,7 @@ impl SigningProfileRepository for Postgres {
                 .bind(p.stamp_y)
                 .bind(p.visto_bueno)
                 .bind(&p.logo_url)
+                .bind(&p.stamp_style)
                 .fetch_one(&self.pool)
                 .await
                 .map_err(write_error)?;
@@ -120,7 +122,7 @@ impl SigningProfileRepository for Postgres {
                 "UPDATE signing_profiles SET api_key_id = $2::uuid, name = $3, \
                    signature_level = $4, tsa_url = $5, reason = $6, cargo = $7, lugar = $8, \
                    page_mode = $9, pages = $10, stamp_x = $11, stamp_y = $12, \
-                   visto_bueno = $13, logo_url = $14, updated_at = NOW() \
+                   visto_bueno = $13, logo_url = $14, stamp_style = $15, updated_at = NOW() \
                  WHERE id = $1::uuid RETURNING {COLUMNS}"
             );
             let r = sqlx::query(&sql)
@@ -138,6 +140,7 @@ impl SigningProfileRepository for Postgres {
                 .bind(p.stamp_y)
                 .bind(p.visto_bueno)
                 .bind(&p.logo_url)
+                .bind(&p.stamp_style)
                 .fetch_optional(&self.pool)
                 .await
                 .map_err(write_error)?;

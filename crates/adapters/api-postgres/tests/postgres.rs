@@ -198,6 +198,7 @@ fn profile(key: Option<&str>, name: &str) -> NewSigningProfile {
         stamp_x: 0.25,
         stamp_y: 0.75,
         visto_bueno: true,
+        stamp_style: "visto_bueno".into(),
         logo_url: String::new(),
     }
 }
@@ -213,6 +214,22 @@ async fn profiles(pg: &Postgres, key: &str) {
         (vec![1, 3], 0.25, 0.75)
     );
     assert!(own.visto_bueno && own.created_at == own.updated_at);
+    assert_eq!(own.stamp_style, "visto_bueno");
+    let mut styled = profile(Some(key), "Recibidos");
+    (styled.stamp_style, styled.visto_bueno) = ("recibido".into(), false);
+    let styled = SigningProfileRepository::insert(pg, styled).await.unwrap();
+    assert_eq!(styled.stamp_style, "recibido");
+    let mut bad = profile(Some(key), "Malo");
+    bad.stamp_style = "sello".into();
+    assert!(
+        SigningProfileRepository::insert(pg, bad).await.is_err(),
+        "CHECK de stamp_style"
+    );
+    assert!(
+        SigningProfileRepository::delete(pg, &styled.id)
+            .await
+            .unwrap()
+    );
     let dup = SigningProfileRepository::insert(pg, profile(Some(key), "Resoluciones")).await;
     assert!(matches!(dup, Err(DomainError::Conflict(_))), "{dup:?}");
     let global = SigningProfileRepository::insert(pg, profile(None, "Resoluciones"))
@@ -275,7 +292,9 @@ async fn profiles(pg: &Postgres, key: &str) {
             .await
             .unwrap()
     );
-    // Deleting the key deletes its profiles.
+    logos(pg, key).await;
+
+    // Deleting the key deletes its profiles and logos.
     sqlx::query("DELETE FROM sign_audit WHERE api_key_id = $1::uuid")
         .bind(key)
         .execute(pg.pool())
@@ -292,4 +311,75 @@ async fn profiles(pg: &Postgres, key: &str) {
             .unwrap()
             .is_none()
     );
+    assert!(
+        SystemLogoRepository::list(pg, key)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+fn logo(key: &str, kind: &str, png: &[u8]) -> NewSystemLogo {
+    NewSystemLogo {
+        api_key_id: key.into(),
+        kind: kind.into(),
+        png: png.to_vec(),
+        sha256: format!("sha-{kind}"),
+        width: 10,
+        height: 5,
+    }
+}
+
+/// System logos: upsert replaces, list in kind order, get with bytes, delete, unknown key.
+async fn logos(pg: &Postgres, key: &str) {
+    let m = SystemLogoRepository::upsert(pg, logo(key, "membrete", b"m"))
+        .await
+        .unwrap();
+    assert_eq!((m.size_bytes, m.width, m.height), (1, 10, 5));
+    SystemLogoRepository::upsert(pg, logo(key, "firma", b"f1"))
+        .await
+        .unwrap();
+    let f = SystemLogoRepository::upsert(pg, logo(key, "firma", b"f22"))
+        .await
+        .unwrap();
+    assert_eq!(f.size_bytes, 3);
+    let kinds: Vec<String> = SystemLogoRepository::list(pg, key)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|l| l.kind)
+        .collect();
+    assert_eq!(kinds, ["firma", "membrete"]);
+    let (meta, png) = SystemLogoRepository::get(pg, key, "firma")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((meta, png.as_slice()), (f, &b"f22"[..]));
+    assert!(
+        SystemLogoRepository::get(pg, key, "recibido")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        SystemLogoRepository::delete(pg, key, "membrete")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !SystemLogoRepository::delete(pg, key, "membrete")
+            .await
+            .unwrap()
+    );
+    let missing = SystemLogoRepository::upsert(
+        pg,
+        logo("00000000-0000-0000-0000-000000000000", "firma", b"x"),
+    )
+    .await;
+    assert!(
+        matches!(missing, Err(DomainError::NotFound(_))),
+        "{missing:?}"
+    );
+    let bad = SystemLogoRepository::upsert(pg, logo(key, "otro", b"x")).await;
+    assert!(bad.is_err(), "CHECK de kind");
 }

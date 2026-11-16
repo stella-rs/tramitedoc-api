@@ -11,6 +11,7 @@ use sqlx::{Row, migrate::Migrator};
 
 mod audit;
 mod certificates;
+mod logos;
 mod profiles;
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");

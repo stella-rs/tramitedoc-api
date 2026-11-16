@@ -11,7 +11,7 @@ use td_application::{SignKind, SignOptions};
 
 use crate::admin_profiles::uuid_at;
 use crate::context::Caller;
-use crate::error::{Mapping, map};
+use crate::error::{Mapping, map, map_sign};
 use crate::extract::*;
 use crate::format::{content_disposition, quote};
 use crate::{Api, ApiError, ApiResult, St};
@@ -52,6 +52,9 @@ pub(crate) struct SignBody {
     visto_bueno: bool,
     #[serde(default, deserialize_with = "lax_i64")]
     vb_orden: i64,
+    /// 2.x: "firma", "visto_bueno", "solo_logo" or "recibido"; absent = the profile's (or `visto_bueno` decides).
+    #[serde(default)]
+    stamp_style: Option<String>,
     /// Absent: "all" (or the profile's).
     #[serde(default)]
     page_mode: Option<String>,
@@ -122,6 +125,12 @@ impl SignBody {
                 "all".into()
             },
             pages: if document { self.pages } else { vec![] },
+            // The letterhead has no stamp style.
+            stamp_style: if document {
+                self.stamp_style.unwrap_or_default().trim().to_string()
+            } else {
+                String::new()
+            },
             membrete_solo: document && self.membrete_solo,
             nombre_doc: self.nombre_doc,
             lugar_y_fecha: self.lugar_y_fecha,
@@ -150,7 +159,7 @@ async fn sign(
         .server
         .sign_with_profile(&key, kind, &opts, profile.as_ref(), &ctx)
         .await
-        .map_err(|e| map(e, Mapping::Signing))?;
+        .map_err(map_sign)?;
     pdf_response(signed.bytes, &signed.filename, signed.pages_stamped)
 }
 

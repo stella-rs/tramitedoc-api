@@ -37,11 +37,17 @@ fn session_json(s: &SignSession) -> Value {
 }
 
 fn options_json(o: &SessionOptions) -> Value {
-    json!({
+    let mut v = json!({
         "visto_bueno": o.visto_bueno, "motivo": o.motivo, "cargo": o.cargo, "lugar": o.lugar,
         "page_mode": o.page_mode, "pages": o.pages, "stamp_x": o.stamp_x, "stamp_y": o.stamp_y,
         "vb_orden": o.vb_orden, "tsa_url": o.tsa_url, "logo_url": o.logo_url,
-    })
+        "stamp_style": o.stamp_style,
+    });
+    // The system's stored logo, inline (the agent prefers it over `logo_url`).
+    if let Some(png) = &o.logo_png {
+        v["logo_png_base64"] = json!(STANDARD.encode(png));
+    }
+    v
 }
 
 async fn key(api: &Api, token: &str) -> ApiResult<api_domain::ApiKey> {
@@ -90,6 +96,8 @@ pub(crate) async fn create(
         vb_orden: o.vb_orden,
         tsa_url: o.tsa_url,
         logo_url: o.logo_url,
+        stamp_style: o.stamp_style,
+        logo_png: None,
     };
     let req = NewSession {
         document: api_application::Document::Url(o.url),

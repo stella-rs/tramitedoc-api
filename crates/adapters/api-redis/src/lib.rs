@@ -4,6 +4,8 @@ use api_domain::{
     BoxFuture, DomainError, Result, SessionOptions, SessionStatus, SignSession, SignSessionStore,
     SignerIdentity,
 };
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use redis::AsyncCommands;
 use redis::aio::ConnectionManager;
 use serde::{Deserialize, Serialize};
@@ -96,6 +98,11 @@ struct StoredOptions {
     vb_orden: u32,
     tsa_url: String,
     logo_url: String,
+    /// Absent in sessions stored before stamp styles.
+    #[serde(default)]
+    stamp_style: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    logo_png_base64: Option<String>,
 }
 
 fn to_json(s: &SignSession) -> Result<String> {
@@ -125,6 +132,8 @@ fn to_json(s: &SignSession) -> Result<String> {
             vb_orden: o.vb_orden,
             tsa_url: o.tsa_url.clone(),
             logo_url: o.logo_url.clone(),
+            stamp_style: o.stamp_style.clone(),
+            logo_png_base64: o.logo_png.as_ref().map(|b| STANDARD.encode(b)),
         },
         original_hash: s.original_hash.clone(),
         expected_signatures: s.expected_signatures,
@@ -165,6 +174,12 @@ fn from_json(raw: &str) -> Result<SignSession> {
             vb_orden: o.vb_orden,
             tsa_url: o.tsa_url,
             logo_url: o.logo_url,
+            stamp_style: o.stamp_style,
+            logo_png: o
+                .logo_png_base64
+                .map(|b| STANDARD.decode(b))
+                .transpose()
+                .map_err(|e| DomainError::internal(format!("sesión: logo ilegible: {e}")))?,
         },
         original_hash: s.original_hash,
         expected_signatures: s.expected_signatures,
@@ -244,5 +259,44 @@ impl SignSessionStore for Redis {
 
     fn signed<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<Vec<u8>>>> {
         Box::pin(self.get_bytes(key(id, "signed")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sessions_round_trip_and_old_ones_still_load() {
+        let session = SignSession {
+            id: "s".into(),
+            api_key_id: "k".into(),
+            ticket_hash: "t".into(),
+            signer: SignerIdentity::default(),
+            filename: "a.pdf".into(),
+            options: SessionOptions {
+                stamp_style: "recibido".into(),
+                logo_png: Some(vec![0x89, b'P', b'N', b'G']),
+                ..Default::default()
+            },
+            original_hash: "h".into(),
+            expected_signatures: 1,
+            status: SessionStatus::Pending,
+            error: None,
+            created_at: 1,
+            expires_at: 2,
+        };
+        let json = to_json(&session).unwrap();
+        assert_eq!(from_json(&json).unwrap(), session);
+        // A session stored by the previous version (no stamp_style / logo).
+        let mut v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let o = v["options"].as_object_mut().unwrap();
+        o.remove("stamp_style");
+        o.remove("logo_png_base64");
+        let old = from_json(&v.to_string()).unwrap();
+        assert_eq!(
+            (old.options.stamp_style.as_str(), old.options.logo_png),
+            ("", None)
+        );
     }
 }

@@ -22,7 +22,7 @@ pub(crate) fn profile_json(p: &SigningProfile) -> Value {
         "signature_level": p.signature_level, "tsa_url": p.tsa_url, "reason": p.reason,
         "cargo": p.cargo, "lugar": p.lugar, "page_mode": p.page_mode, "pages": p.pages,
         "stamp_x": p.stamp_x, "stamp_y": p.stamp_y, "visto_bueno": p.visto_bueno,
-        "logo_url": p.logo_url,
+        "stamp_style": p.stamp_style, "logo_url": p.logo_url,
         "created_at": iso_micros(p.created_at), "updated_at": iso_micros(p.updated_at),
     })
 }
@@ -88,6 +88,8 @@ struct CreateProfileBody {
     #[serde(default, deserialize_with = "lax_opt_bool")]
     visto_bueno: Option<bool>,
     #[serde(default)]
+    stamp_style: Option<String>,
+    #[serde(default)]
     logo_url: Option<String>,
 }
 
@@ -115,6 +117,7 @@ pub(crate) async fn create_profile(
         stamp_x: b.stamp_x.unwrap_or_default(),
         stamp_y: b.stamp_y.unwrap_or_default(),
         visto_bueno: b.visto_bueno.unwrap_or_default(),
+        stamp_style: b.stamp_style.unwrap_or_default(),
         logo_url: b.logo_url.unwrap_or_default(),
     };
     let p = api
@@ -189,6 +192,8 @@ struct UpdateProfileBody {
     #[serde(default, deserialize_with = "lax_opt_bool")]
     visto_bueno: Option<bool>,
     #[serde(default)]
+    stamp_style: Option<String>,
+    #[serde(default)]
     logo_url: Option<String>,
 }
 
@@ -218,6 +223,7 @@ pub(crate) async fn update_profile(
         stamp_x: b.stamp_x,
         stamp_y: b.stamp_y,
         visto_bueno: b.visto_bueno,
+        stamp_style: b.stamp_style,
         logo_url: b.logo_url,
     };
     let p = api

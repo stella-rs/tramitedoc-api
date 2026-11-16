@@ -1,6 +1,7 @@
 //! Server-mode REST API compatible with 1.x FastAPI (contract in `contracts/rest/session.json`); API key auth, Zitadel `admin` JWT for `/api/admin/*`, 2.x DNIe sign sessions.
 
 mod admin;
+mod admin_logos;
 mod admin_profiles;
 mod admin_tests;
 mod certificates;
@@ -82,6 +83,13 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
         .route(
             "/api/admin/keys/{key_id}/domains/{domain}",
             delete(admin::remove_domain),
+        )
+        .route("/api/admin/keys/{key_id}/logos", get(admin_logos::list))
+        .route(
+            "/api/admin/keys/{key_id}/logos/{kind}",
+            get(admin_logos::get)
+                .put(admin_logos::put)
+                .delete(admin_logos::delete),
         )
         .route("/api/admin/audit", get(admin::audit))
         .route("/api/admin/test-templates", get(admin_tests::templates))

@@ -159,6 +159,9 @@ pub(crate) struct TestSignBody {
     template: String,
     #[serde(default)]
     profile_id: Option<String>,
+    /// Only without `profile_id` (a profile's style applies otherwise).
+    #[serde(default)]
+    stamp_style: Option<String>,
 }
 
 impl Body for TestSignBody {
@@ -194,6 +197,12 @@ pub(crate) async fn test_sign(
             )
         }
     };
+    let stamp_style = match body.stamp_style.as_deref().map(str::trim) {
+        Some(st) if !st.is_empty() && profile.is_none() => {
+            api_application::check_stamp_style(st).map_err(|e| map(e, Mapping::Admin))?
+        }
+        _ => String::new(),
+    };
     let filename = format!("{}.pdf", tpl.id);
     let started = Instant::now();
     let run = s
@@ -204,6 +213,8 @@ pub(crate) async fn test_sign(
                 filename: &filename,
                 pfx: TEST_PFX,
                 pfx_password: TEST_PFX_PASSWORD,
+                api_key_id: &key.id,
+                stamp_style: &stamp_style,
             },
         )
         .await;
@@ -227,7 +238,7 @@ pub(crate) async fn test_sign(
     };
     Ok(Json(json!({
         "template": tpl.id, "expect": expect(tpl), "profile_id": profile.as_ref().map(|p| p.id.clone()),
-        "ok": ok, "error": error, "duration_ms": duration_ms, "pages_stamped": pages,
+        "stamp_style": run.stamp_style, "ok": ok, "error": error, "duration_ms": duration_ms, "pages_stamped": pages,
         "filename": out_name, "pdf_base64": pdf, "validation": validation,
     })))
 }

@@ -37,6 +37,15 @@ fn key_json(k: &ApiKey) -> Value {
     v
 }
 
+/// `{key_id}` path param: the console slug (`/system/<slug>`) or a UUID (422 like pydantic otherwise).
+pub(crate) fn key_ref(raw: &str) -> ApiResult<String> {
+    if api_application::is_slug(raw.trim()) {
+        Ok(raw.trim().to_string())
+    } else {
+        key_id(raw)
+    }
+}
+
 fn domain_json(d: &AllowedDomain) -> Value {
     json!({"domain": d.domain, "created_at": iso_micros(d.created_at)})
 }
@@ -144,12 +153,7 @@ pub(crate) async fn get_key(
     Bearer(token): Bearer,
 ) -> ApiResult<Json<Value>> {
     admin(&api, &token).await?;
-    // UUID or the console slug (`/system/<slug>`).
-    let reference = if api_application::is_slug(raw_id.trim()) {
-        raw_id.trim().to_string()
-    } else {
-        key_id(&raw_id)?
-    };
+    let reference = key_ref(&raw_id)?;
     let (key, domains) = api
         .server
         .get_key_by_ref(&reference)
