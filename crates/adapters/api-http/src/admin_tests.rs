@@ -16,7 +16,7 @@ use crate::extract::*;
 use crate::format::iso_micros;
 use crate::{ApiError, ApiResult, St};
 
-/// A bundled PDF (`testdata/pdf`): same files the agent's signing reference uses.
+/// A bundled PDF (`testdata/pdf`): the agent's synthetic test files plus the SGD's real templates (`sgd-*`).
 struct Template {
     id: &'static str,
     name: &'static str,
@@ -85,6 +85,78 @@ const TEMPLATES: &[Template] = &[
         pages: 1,
         rejected: false,
         bytes: pdf!("letter-1p.pdf"),
+    },
+    Template {
+        id: "sgd-carta",
+        name: "SGD · Carta",
+        description: "Carta a un destinatario externo. Plantilla real del SGD: membrete, escudo de fondo y campos ${...} sin llenar.",
+        pages: 1,
+        rejected: false,
+        bytes: pdf!("sgd-carta.pdf"),
+    },
+    Template {
+        id: "sgd-informe",
+        name: "SGD · Informe",
+        description: "Informe de una unidad a otra. Plantilla real del SGD: membrete, escudo de fondo y campos ${...} sin llenar.",
+        pages: 1,
+        rejected: false,
+        bytes: pdf!("sgd-informe.pdf"),
+    },
+    Template {
+        id: "sgd-informe-tecnico",
+        name: "SGD · Informe técnico",
+        description: "Informe técnico con firma al pie. Plantilla real del SGD: membrete, escudo de fondo y campos ${...} sin llenar.",
+        pages: 1,
+        rejected: false,
+        bytes: pdf!("sgd-informe-tecnico.pdf"),
+    },
+    Template {
+        id: "sgd-memorandum",
+        name: "SGD · Memorándum",
+        description: "Memorándum a una unidad. Plantilla real del SGD: membrete, escudo de fondo y campos ${...} sin llenar.",
+        pages: 1,
+        rejected: false,
+        bytes: pdf!("sgd-memorandum.pdf"),
+    },
+    Template {
+        id: "sgd-memorandum-multiple",
+        name: "SGD · Memorándum múltiple",
+        description: "Memorándum a varias unidades: 2 páginas, prueba primera/última/todas. Plantilla real del SGD: membrete, escudo de fondo y campos ${...} sin llenar.",
+        pages: 2,
+        rejected: false,
+        bytes: pdf!("sgd-memorandum-multiple.pdf"),
+    },
+    Template {
+        id: "sgd-oficio",
+        name: "SGD · Oficio",
+        description: "Oficio a un destinatario externo. Plantilla real del SGD: membrete, escudo de fondo y campos ${...} sin llenar.",
+        pages: 1,
+        rejected: false,
+        bytes: pdf!("sgd-oficio.pdf"),
+    },
+    Template {
+        id: "sgd-oficio-multiple",
+        name: "SGD · Oficio múltiple",
+        description: "Oficio a varios destinatarios: 2 páginas, prueba primera/última/todas. Plantilla real del SGD: membrete, escudo de fondo y campos ${...} sin llenar.",
+        pages: 2,
+        rejected: false,
+        bytes: pdf!("sgd-oficio-multiple.pdf"),
+    },
+    Template {
+        id: "sgd-proveido",
+        name: "SGD · Proveído",
+        description: "Proveído de trámite. Plantilla real del SGD: membrete, escudo de fondo y campos ${...} sin llenar.",
+        pages: 1,
+        rejected: false,
+        bytes: pdf!("sgd-proveido.pdf"),
+    },
+    Template {
+        id: "sgd-solicitud",
+        name: "SGD · Solicitud",
+        description: "Solicitud dirigida a la institución. Plantilla real del SGD: membrete, escudo de fondo y campos ${...} sin llenar.",
+        pages: 1,
+        rejected: false,
+        bytes: pdf!("sgd-solicitud.pdf"),
     },
     Template {
         id: "broken-xref",

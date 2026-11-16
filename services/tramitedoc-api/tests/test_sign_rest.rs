@@ -91,7 +91,7 @@ async fn slug_templates_and_test_sign() {
     let (_, list) = c.admin(Method::GET, "/api/admin/keys", None).await;
     assert_eq!(list["keys"][0]["slug"].as_str(), Some(slug.as_str()));
 
-    // Templates: admin only, the 7 bundled PDFs and the test certificate.
+    // Templates: admin only, the 16 bundled PDFs (7 synthetic + 9 SGD) and the test certificate.
     let (s, _) = c
         .call(Method::GET, "/api/admin/test-templates", "", None)
         .await;
@@ -100,7 +100,7 @@ async fn slug_templates_and_test_sign() {
         .admin(Method::GET, "/api/admin/test-templates", None)
         .await;
     assert_eq!(s, 200, "{t}");
-    assert_eq!(t["templates"].as_array().unwrap().len(), 7);
+    assert_eq!(t["templates"].as_array().unwrap().len(), 16);
     assert!(
         t["certificate"]["subject"]
             .as_str()
@@ -138,6 +138,22 @@ async fn slug_templates_and_test_sign() {
     assert!(run["pdf_base64"].as_str().unwrap().starts_with("JVBER"));
     // "all" = one signature per page, each valid.
     assert_eq!(run["validation"]["count"], 3);
+    assert_eq!(run["validation"]["valid"], true, "{}", run["validation"]);
+
+    // A real SGD template (2 pages): signs and validates like the synthetic ones.
+    let (s, run) = c
+        .admin(
+            Method::POST,
+            &path,
+            Some(json!({"template": "sgd-oficio-multiple"})),
+        )
+        .await;
+    assert_eq!(s, 200, "{run}");
+    assert_eq!(
+        (run["ok"].as_bool(), run["pages_stamped"].as_u64()),
+        (Some(true), Some(2)),
+        "{run}"
+    );
     assert_eq!(run["validation"]["valid"], true, "{}", run["validation"]);
 
     // With the key's profile (first page only).
