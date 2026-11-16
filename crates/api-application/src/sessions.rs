@@ -84,6 +84,23 @@ impl ServerUseCases {
             ));
         }
 
+        let mut options = req.options;
+        if !options.stamp_style.trim().is_empty() {
+            options.stamp_style = super::profiles::check_stamp_style(&options.stamp_style)?;
+        }
+        // Resolved now: the agent gets the system's logo inline (`logo_png_base64`).
+        if options.logo_png.is_none() {
+            let probe = td_application::SignOptions {
+                stamp_style: options.stamp_style.clone(),
+                visto_bueno: options.visto_bueno,
+                logo_url: options.logo_url.clone(),
+                ..Default::default()
+            };
+            options.logo_png = self
+                .resolve_logo(&key.id, td_application::SignKind::Document, &probe)
+                .await;
+        }
+
         let mut id = [0u8; 16];
         let mut secret = [0u8; 32];
         self.random.fill(&mut id)?;
@@ -96,7 +113,7 @@ impl ServerUseCases {
             ticket_hash: hex(&Sha256::digest(ticket.as_bytes())),
             signer,
             filename: req.filename,
-            options: req.options,
+            options,
             original_hash: hex(&Sha256::digest(&original)),
             expected_signatures: expected,
             status: SessionStatus::Pending,

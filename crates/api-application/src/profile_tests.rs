@@ -1,4 +1,6 @@
-use api_domain::{NewSigningProfile, SigningProfile, SigningProfileRepository};
+use api_domain::{
+    NewSigningProfile, SigningProfile, SigningProfileRepository, SigningProfileUpdate,
+};
 use td_application::{SignKind, SignOptions};
 use td_domain::DomainError;
 
@@ -19,6 +21,7 @@ fn new_profile() -> NewSigningProfile {
         stamp_x: 0.5,
         stamp_y: 0.25,
         visto_bueno: false,
+        stamp_style: String::new(),
         logo_url: "https://logo.test/l.png".into(),
     }
 }
@@ -81,6 +84,103 @@ fn validation_rules() {
     );
 }
 
+#[test]
+fn stamp_style_and_visto_bueno_stay_in_sync() {
+    let style = |vb: bool, s: &str| {
+        let mut p = new_profile();
+        p.visto_bueno = vb;
+        p.stamp_style = s.into();
+        validate_profile(&mut p, "").map(|()| (p.stamp_style, p.visto_bueno))
+    };
+    assert_eq!(style(false, "").unwrap(), ("firma".into(), false));
+    assert_eq!(style(true, "").unwrap(), ("visto_bueno".into(), true));
+    assert_eq!(
+        style(true, " Recibido ").unwrap(),
+        ("recibido".into(), false)
+    );
+    assert_eq!(
+        style(false, "visto_bueno").unwrap(),
+        ("visto_bueno".into(), true)
+    );
+    assert!(
+        matches!(style(false, "sello"), Err(DomainError::InvalidParams(m)) if m.contains("stamp_style"))
+    );
+
+    // PATCH: an explicit style wins; a lone visto_bueno switches it.
+    let mut p = stored("B");
+    let patch = |p: &mut SigningProfile, u: SigningProfileUpdate| {
+        u.apply_to(p);
+        let mut n = NewSigningProfile::from(p.clone());
+        validate_profile(&mut n, "").unwrap();
+        (p.stamp_style, p.visto_bueno) = (n.stamp_style, n.visto_bueno);
+    };
+    patch(
+        &mut p,
+        SigningProfileUpdate {
+            visto_bueno: Some(false),
+            ..Default::default()
+        },
+    );
+    assert_eq!((p.stamp_style.as_str(), p.visto_bueno), ("firma", false));
+    patch(
+        &mut p,
+        SigningProfileUpdate {
+            visto_bueno: Some(true),
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        (p.stamp_style.as_str(), p.visto_bueno),
+        ("visto_bueno", true)
+    );
+    patch(
+        &mut p,
+        SigningProfileUpdate {
+            visto_bueno: Some(true),
+            stamp_style: Some("solo_logo".into()),
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        (p.stamp_style.as_str(), p.visto_bueno),
+        ("solo_logo", false)
+    );
+    patch(
+        &mut p,
+        SigningProfileUpdate {
+            visto_bueno: Some(false),
+            ..Default::default()
+        },
+    );
+    assert_eq!(p.stamp_style, "solo_logo");
+}
+
+#[test]
+fn profile_style_applies_unless_the_request_sets_one() {
+    let mut p = stored("B");
+    p.stamp_style = "recibido".into();
+    p.visto_bueno = false;
+    let mut o = SignOptions::default();
+    apply_profile(&mut o, SignKind::Document, &p);
+    assert_eq!(o.stamp_style, "recibido");
+    let mut o = SignOptions {
+        stamp_style: "firma".into(),
+        ..Default::default()
+    };
+    apply_profile(&mut o, SignKind::Document, &p);
+    assert_eq!(o.stamp_style, "firma");
+    // Legacy request visto_bueno keeps winning.
+    let mut o = SignOptions {
+        visto_bueno: true,
+        ..Default::default()
+    };
+    apply_profile(&mut o, SignKind::Document, &p);
+    assert_eq!((o.stamp_style.as_str(), o.visto_bueno), ("", true));
+    let mut o = SignOptions::default();
+    apply_profile(&mut o, SignKind::Membrete, &p);
+    assert_eq!(o.stamp_style, "");
+}
+
 fn stored(level: &str) -> SigningProfile {
     let mut n = new_profile();
     n.signature_level = level.into();
@@ -100,6 +200,7 @@ fn stored(level: &str) -> SigningProfile {
         stamp_x: n.stamp_x,
         stamp_y: n.stamp_y,
         visto_bueno: true,
+        stamp_style: "visto_bueno".into(),
         logo_url: n.logo_url,
         created_at: 0,
         updated_at: 0,

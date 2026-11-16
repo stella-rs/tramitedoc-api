@@ -1,7 +1,8 @@
 //! Server certificates: admins upload a `.pfx` (sealed with the master key); Zitadel users sign with the ones that belong to them.
 
 use api_domain::{
-    NewServerCertificate, ServerCertificate, ServerCertificateUpdate, SignerIdentity,
+    NewServerCertificate, ServerCertificate, ServerCertificateUpdate, SignerIdentity, StepUpReason,
+    StepUpRequired,
 };
 use td_application::SignOptions;
 use td_domain::model::CertificateDer;
@@ -13,7 +14,7 @@ use td_x509::path::PathOutcome;
 use tracing::warn;
 
 use super::ServerUseCases;
-use super::client::SignContext;
+use super::client::{SignContext, SignError};
 use super::keys::is_uuid;
 
 /// A `.pfx` an admin registers.
@@ -160,37 +161,45 @@ impl ServerUseCases {
             .collect())
     }
 
+    /// Step-up a signer needs before using a server certificate: a second factor, logged in within `max_auth_age_secs`.
+    pub(crate) fn step_up_for(&self, signer: &SignerIdentity) -> Option<StepUpRequired> {
+        let max_age = self.max_auth_age_secs as i64 * 1_000_000;
+        let reason = if !signer.mfa {
+            StepUpReason::MfaRequired
+        } else if signer
+            .auth_time
+            .is_none_or(|t| self.now_micros() - t > max_age)
+        {
+            StepUpReason::ReauthRequired
+        } else {
+            return None;
+        };
+        Some(StepUpRequired {
+            reason,
+            max_age_secs: self.max_auth_age_secs,
+        })
+    }
+
     /// Recent second factor, the user's certificate, still valid: fills `opts` with the `.pfx`.
     pub(crate) async fn use_server_certificate(
         &self,
         ctx: &SignContext,
         opts: &mut SignOptions,
-    ) -> Result<ServerCertificate> {
+    ) -> std::result::Result<ServerCertificate, SignError> {
         let signer = ctx.signer.as_ref().ok_or_else(|| {
             DomainError::unauthenticated(
                 "Firmar con un certificado del servidor requiere el usuario (X-Signer-Token)",
             )
         })?;
-        let now = self.now_micros();
-        let max_age = self.max_auth_age_secs as i64 * 1_000_000;
-        if !signer.mfa {
-            return Err(DomainError::forbidden(
-                "Firmar con un certificado del servidor requiere iniciar sesión con segundo factor",
-            ));
-        }
-        if signer.auth_time.is_none_or(|t| now - t > max_age) {
-            return Err(DomainError::forbidden(
-                "El inicio de sesión es antiguo: vuelva a iniciar sesión para firmar",
-            ));
+        if let Some(step_up) = self.step_up_for(signer) {
+            return Err(step_up.into());
         }
         let cert = self.get_certificate(&opts.certificate_id).await?;
         if !cert.is_active {
-            return Err(DomainError::forbidden("El certificado está desactivado"));
+            return Err(DomainError::forbidden("El certificado está desactivado").into());
         }
         if !cert.usable_by(&signer.subject, &signer.dni) {
-            return Err(DomainError::forbidden(
-                "El certificado no pertenece al usuario",
-            ));
+            return Err(DomainError::forbidden("El certificado no pertenece al usuario").into());
         }
         let sealed = self
             .certificates

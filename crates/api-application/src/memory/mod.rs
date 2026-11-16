@@ -9,9 +9,11 @@ use td_domain::Result;
 use td_domain::ports::BoxFuture;
 
 mod certificates;
+mod logos;
 mod sessions;
 
 pub use certificates::MemoryCertificates;
+pub use logos::MemoryLogos;
 pub use sessions::{DisabledSessions, MemorySessions, StaticSigners};
 
 pub(crate) fn now() -> Micros {
@@ -270,6 +272,7 @@ fn profile_from(id: String, p: &NewSigningProfile, created_at: Micros) -> Signin
         stamp_x: p.stamp_x,
         stamp_y: p.stamp_y,
         visto_bueno: p.visto_bueno,
+        stamp_style: p.stamp_style.clone(),
         logo_url: p.logo_url.clone(),
         created_at,
         updated_at: now(),

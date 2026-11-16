@@ -10,6 +10,7 @@ use super::keys::{check_key_id, is_uuid};
 
 pub const SIGNATURE_LEVELS: [&str; 3] = ["B", "T", "LT"];
 pub const PAGE_MODES: [&str; 4] = ["first", "last", "all", "list"];
+pub const STAMP_STYLES: [&str; 4] = ["firma", "visto_bueno", "solo_logo", "recibido"];
 const NOT_FOUND: &str = "Perfil de firma no encontrado";
 
 /// Textual UUID of a profile.
@@ -19,6 +20,18 @@ pub fn check_profile_id(id: &str) -> Result<()> {
     } else {
         Err(DomainError::invalid(format!(
             "id de perfil de firma inválido: {id:?}"
+        )))
+    }
+}
+
+/// Trimmed lowercase style, one of [`STAMP_STYLES`].
+pub fn check_stamp_style(raw: &str) -> Result<String> {
+    let style = raw.trim().to_ascii_lowercase();
+    if STAMP_STYLES.contains(&style.as_str()) {
+        Ok(style)
+    } else {
+        Err(DomainError::invalid(format!(
+            "stamp_style debe ser firma, visto_bueno, solo_logo o recibido (valor recibido: {raw:?})"
         )))
     }
 }
@@ -64,6 +77,18 @@ pub fn validate_profile(p: &mut NewSigningProfile, default_tsa: &str) -> Result<
     if p.pages.iter().any(|&n| n < 1) {
         return Err(DomainError::invalid("pages debe contener páginas >= 1"));
     }
+    // No style: derived from the legacy visto_bueno flag; the flag always mirrors the style.
+    p.stamp_style = if p.stamp_style.trim().is_empty() {
+        if p.visto_bueno {
+            "visto_bueno"
+        } else {
+            "firma"
+        }
+        .into()
+    } else {
+        check_stamp_style(&p.stamp_style)?
+    };
+    p.visto_bueno = p.stamp_style == "visto_bueno";
     for (name, v) in [("stamp_x", p.stamp_x), ("stamp_y", p.stamp_y)] {
         if !(0.0..=1.0).contains(&v) {
             return Err(DomainError::invalid(format!(
@@ -103,6 +128,10 @@ pub fn apply_profile(opts: &mut SignOptions, kind: SignKind, p: &SigningProfile)
             if opts.pages.is_empty() {
                 opts.pages = p.pages.clone();
             }
+        }
+        // An explicit style or visto bueno in the request wins over the profile's style.
+        if opts.stamp_style.trim().is_empty() && !opts.visto_bueno {
+            opts.stamp_style = p.stamp_style.clone();
         }
         opts.visto_bueno |= p.visto_bueno;
     }

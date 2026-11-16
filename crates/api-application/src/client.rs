@@ -2,6 +2,7 @@
 
 use api_domain::{
     ApiKey, AuditAction, AuditDetails, NewAuditEntry, SignerIdentity, SigningProfile,
+    StepUpRequired,
 };
 use sha2::{Digest, Sha256};
 use td_domain::{DomainError, Result};
@@ -20,6 +21,45 @@ pub struct SignContext {
     /// Verified `X-Signer-Token` user.
     pub signer: Option<SignerIdentity>,
     pub client_ip: Option<String>,
+}
+
+/// Why a signature failed: a domain error, or a login that must be renewed first (step-up).
+#[derive(Debug, Clone)]
+pub enum SignError {
+    Domain(DomainError),
+    StepUp(StepUpRequired),
+}
+
+impl std::fmt::Display for SignError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Domain(e) => e.fmt(f),
+            Self::StepUp(s) => s.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for SignError {}
+
+impl From<DomainError> for SignError {
+    fn from(e: DomainError) -> Self {
+        Self::Domain(e)
+    }
+}
+
+impl From<StepUpRequired> for SignError {
+    fn from(s: StepUpRequired) -> Self {
+        Self::StepUp(s)
+    }
+}
+
+impl From<SignError> for DomainError {
+    fn from(e: SignError) -> Self {
+        match e {
+            SignError::Domain(e) => e,
+            SignError::StepUp(s) => s.into(),
+        }
+    }
 }
 
 /// Subject and serial of the newest signature in `signed` (for the audit).
@@ -89,6 +129,7 @@ impl ServerUseCases {
     ) -> Result<SignedDocument> {
         self.sign_with_profile(key, kind, opts, None, &SignContext::default())
             .await
+            .map_err(Into::into)
     }
 
     /// Like [`sign`](Self::sign), with a profile (from [`profile_for`](Self::profile_for)) supplying defaults and the level.
@@ -99,18 +140,22 @@ impl ServerUseCases {
         opts: &SignOptions,
         profile: Option<&SigningProfile>,
         ctx: &SignContext,
-    ) -> Result<SignedDocument> {
+    ) -> std::result::Result<SignedDocument, SignError> {
         debug_assert_eq!(self.signing.config.storage, Storage::Memory);
         if key.require_signer && ctx.signer.is_none() {
             return Err(DomainError::unauthenticated(
                 "Este sistema requiere el usuario firmante (X-Signer-Token de Zitadel)",
-            ));
+            )
+            .into());
         }
         let mut o = opts.clone();
         let signing = profile.map(|p| {
             apply_profile(&mut o, kind, p);
             signing_for_level(&self.signing, &p.signature_level)
         });
+        if let Some(png) = self.resolve_logo(&key.id, kind, &o).await {
+            o.logo_content = Some(png);
+        }
         // A UUID `certificate_id` is a server certificate (the server has no DNIe or OS store).
         let server_cert = if super::keys::is_uuid(o.certificate_id.trim()) {
             o.certificate_id = o.certificate_id.trim().to_ascii_lowercase();
@@ -159,7 +204,7 @@ impl ServerUseCases {
         if let (Some(c), Ok(_)) = (&server_cert, &result) {
             let _ = self.certificates.touch(&c.id).await;
         }
-        result
+        Ok(result?)
     }
 
     pub(crate) async fn load(&self, doc: &Document) -> Result<Vec<u8>> {

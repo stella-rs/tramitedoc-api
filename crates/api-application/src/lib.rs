@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use api_domain::{
     AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SecretBox, ServerCertificateRepository,
-    SignSessionStore, SignerAuthenticator, SigningProfileRepository,
+    SignSessionStore, SignerAuthenticator, SigningProfileRepository, SystemLogoRepository,
 };
 use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
@@ -13,6 +13,7 @@ use td_application::{SigningUseCases, ValidationUseCases};
 mod admin;
 mod client;
 mod keys;
+mod logos;
 pub mod memory;
 mod profiles;
 mod receipts;
@@ -20,14 +21,17 @@ mod server_certs;
 mod sessions;
 mod test_sign;
 
-pub use client::SignContext;
+pub use client::{SignContext, SignError};
 pub use keys::{
     INVALID_KEY, KEY_PREFIX, SLUG_LEN, check_key_id, generate_key, generate_slug, hash_key,
     is_slug, url_host,
 };
+pub use logos::{
+    MAX_LOGO_BYTES, MAX_LOGO_SIDE, check_logo_kind, logo_kind_for, resolve_logo, validate_logo_png,
+};
 pub use profiles::{
-    PAGE_MODES, SIGNATURE_LEVELS, apply_profile, check_profile_id, signing_for_level,
-    validate_profile,
+    PAGE_MODES, SIGNATURE_LEVELS, STAMP_STYLES, apply_profile, check_profile_id, check_stamp_style,
+    signing_for_level, validate_profile,
 };
 pub use receipts::{DeclaredUser, ReceiptCheck};
 pub use server_certs::UploadCertificate;
@@ -79,6 +83,8 @@ pub struct ServerUseCases {
     pub audit: Arc<dyn AuditLog>,
     /// Signing profiles that admins manage and keys reference when signing.
     pub profiles: Arc<dyn SigningProfileRepository>,
+    /// Per-system stamp logos (one PNG per kind).
+    pub logos: Arc<dyn SystemLogoRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
     /// End users behind a system (`X-Signer-Token`).
     pub signers: Arc<dyn SignerAuthenticator>,
