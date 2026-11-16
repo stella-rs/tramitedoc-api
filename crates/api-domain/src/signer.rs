@@ -21,3 +21,55 @@ pub struct SignerIdentity {
 pub trait SignerAuthenticator: Send + Sync {
     fn authenticate<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<SignerIdentity>>;
 }
+
+/// What the user's session lacks to sign with a server certificate (RFC 9470 step-up).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepUpReason {
+    /// No second factor in the session's `amr`.
+    MfaRequired,
+    /// `auth_time` missing or older than the allowed age.
+    ReauthRequired,
+}
+
+impl StepUpReason {
+    /// `code` value in the REST error body.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::MfaRequired => "mfa_required",
+            Self::ReauthRequired => "reauth_required",
+        }
+    }
+
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::MfaRequired => {
+                "Firmar con un certificado del servidor requiere iniciar sesión con segundo factor"
+            }
+            Self::ReauthRequired => {
+                "El inicio de sesión es antiguo: vuelva a iniciar sesión para firmar"
+            }
+        }
+    }
+}
+
+/// The user must log in again (with a second factor) before signing; `max_age_secs` is the allowed login age.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StepUpRequired {
+    pub reason: StepUpReason,
+    pub max_age_secs: u64,
+}
+
+impl std::fmt::Display for StepUpRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.reason.message())
+    }
+}
+
+impl std::error::Error for StepUpRequired {}
+
+/// Where only domain errors fit (gRPC, audit) a step-up is a plain Forbidden.
+impl From<StepUpRequired> for crate::DomainError {
+    fn from(s: StepUpRequired) -> Self {
+        Self::forbidden(s.reason.message())
+    }
+}

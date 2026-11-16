@@ -45,6 +45,10 @@ pub struct SessionOptions {
     pub vb_orden: u32,
     pub tsa_url: String,
     pub logo_url: String,
+    /// `""` (legacy: `visto_bueno` decides), "firma", "visto_bueno", "solo_logo" or "recibido".
+    pub stamp_style: String,
+    /// The system's stored PNG, resolved at creation (sent to the agent as `logo_png_base64`).
+    pub logo_png: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

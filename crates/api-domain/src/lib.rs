@@ -4,6 +4,7 @@ pub use td_domain::ports::BoxFuture;
 pub use td_domain::{DomainError, Result};
 
 mod certificates;
+mod logos;
 mod sessions;
 mod signer;
 
@@ -11,8 +12,11 @@ pub use certificates::{
     NewServerCertificate, SecretBox, ServerCertificate, ServerCertificateRepository,
     ServerCertificateUpdate,
 };
+pub use logos::{
+    LOGO_KINDS, NewSystemLogo, StoredLogo, SystemLogo, SystemLogoRepository, logo_kind_order,
+};
 pub use sessions::{SessionOptions, SessionStatus, SignSession, SignSessionStore};
-pub use signer::{SignerAuthenticator, SignerIdentity};
+pub use signer::{SignerAuthenticator, SignerIdentity, StepUpReason, StepUpRequired};
 
 /// Microseconds since the epoch (UTC).
 pub type Micros = i64;
@@ -202,7 +206,10 @@ pub struct SigningProfile {
     /// Stamp position as page fractions (0..1); 0,0 = engine default position.
     pub stamp_x: f64,
     pub stamp_y: f64,
+    /// Always `stamp_style == "visto_bueno"` (kept for 1.x clients).
     pub visto_bueno: bool,
+    /// "firma" | "visto_bueno" | "solo_logo" | "recibido".
+    pub stamp_style: String,
     pub logo_url: String,
     pub created_at: Micros,
     pub updated_at: Micros,
@@ -222,6 +229,8 @@ pub struct NewSigningProfile {
     pub stamp_x: f64,
     pub stamp_y: f64,
     pub visto_bueno: bool,
+    /// Empty: derived from `visto_bueno` on validation.
+    pub stamp_style: String,
     pub logo_url: String,
 }
 
@@ -241,6 +250,8 @@ pub struct SigningProfileUpdate {
     pub stamp_x: Option<f64>,
     pub stamp_y: Option<f64>,
     pub visto_bueno: Option<bool>,
+    /// Wins over `visto_bueno` when both are sent.
+    pub stamp_style: Option<String>,
     pub logo_url: Option<String>,
 }
 
@@ -267,8 +278,14 @@ impl SigningProfileUpdate {
         set(&mut p.pages, &self.pages);
         set(&mut p.stamp_x, &self.stamp_x);
         set(&mut p.stamp_y, &self.stamp_y);
-        set(&mut p.visto_bueno, &self.visto_bueno);
         set(&mut p.logo_url, &self.logo_url);
+        // An explicit style wins; a lone visto_bueno switches it (validation re-syncs `visto_bueno`).
+        match (&self.stamp_style, self.visto_bueno) {
+            (Some(style), _) => p.stamp_style = style.clone(),
+            (None, Some(true)) => p.stamp_style = "visto_bueno".into(),
+            (None, Some(false)) if p.stamp_style == "visto_bueno" => p.stamp_style = "firma".into(),
+            _ => {}
+        }
     }
 }
 
@@ -287,6 +304,7 @@ impl From<SigningProfile> for NewSigningProfile {
             stamp_x: p.stamp_x,
             stamp_y: p.stamp_y,
             visto_bueno: p.visto_bueno,
+            stamp_style: p.stamp_style,
             logo_url: p.logo_url,
         }
     }
