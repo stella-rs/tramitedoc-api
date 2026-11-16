@@ -102,7 +102,7 @@ async fn admin_crud_and_sign_with_profile() {
     let fields: Vec<&str> = p.as_object().unwrap().keys().map(String::as_str).collect();
     // Same order as the contract (serde_json keeps insertion order).
     let want: Vec<&str> = "id key_id name signature_level tsa_url reason cargo lugar page_mode \
-                           pages stamp_x stamp_y visto_bueno logo_url created_at updated_at"
+                           pages stamp_x stamp_y visto_bueno stamp_style logo_url created_at updated_at"
         .split_whitespace()
         .collect();
     assert_eq!(fields, want);
@@ -111,6 +111,7 @@ async fn admin_crud_and_sign_with_profile() {
         (Some(key_id.as_str()), json!([2]))
     );
     assert!(p["created_at"].as_str().unwrap().ends_with("+00:00"));
+    assert_eq!(p["stamp_style"], "visto_bueno", "derivado de visto_bueno");
     let pid = p["id"].as_str().unwrap().to_string();
 
     // Validation (422), duplicates (409) and unknown key (404).

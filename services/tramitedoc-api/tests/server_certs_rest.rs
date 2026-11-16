@@ -192,3 +192,94 @@ async fn only_the_owner_with_recent_2fa_can_sign() {
     let (s, _) = env.admin(Method::GET, &path, None).await;
     assert_eq!(s, 404);
 }
+
+/// RFC 9470: missing second factor or an old login is a 403 with `code` and an `insufficient_user_authentication` challenge.
+#[tokio::test]
+async fn step_up_signals_mfa_and_reauth() {
+    let env = Env::new().await;
+    let (_, cert) = env.upload("prueba123").await;
+    let id = cert["id"].as_str().unwrap().to_string();
+    let key = env.key().await;
+    let body = json!({
+        "url": format!("{}/a4-1p.pdf", env.www.base), "filename": "a4-1p.pdf",
+        "certificate_id": id,
+    });
+    let cases = [
+        (
+            "signer-sin-2fa",
+            "mfa_required",
+            "Firmar con un certificado del servidor requiere iniciar sesión con segundo factor",
+            "Firmar con un certificado del servidor requiere iniciar sesion con segundo factor",
+        ),
+        (
+            "signer-viejo",
+            "reauth_required",
+            "El inicio de sesión es antiguo: vuelva a iniciar sesión para firmar",
+            "El inicio de sesion es antiguo: vuelva a iniciar sesion para firmar",
+        ),
+        (
+            "signer-sin-auth-time",
+            "reauth_required",
+            "El inicio de sesión es antiguo: vuelva a iniciar sesión para firmar",
+            "El inicio de sesion es antiguo: vuelva a iniciar sesion para firmar",
+        ),
+    ];
+    for (signer, code, detail, description) in cases {
+        let resp = env
+            .http
+            .post(format!("{}/api/sign", env.base))
+            .bearer_auth(&key)
+            .header("x-signer-token", signer)
+            .header("content-type", "application/json")
+            .body(body.to_string())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 403, "{signer}");
+        let challenge = resp.headers()["www-authenticate"]
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            challenge,
+            format!(
+                "Bearer error=\"insufficient_user_authentication\", error_description=\"{description}\", max_age=3600"
+            ),
+            "{signer}"
+        );
+        let v: Value = serde_json::from_slice(&resp.bytes().await.unwrap()).unwrap();
+        assert_eq!(v, json!({"detail": detail, "code": code}), "{signer}");
+    }
+
+    // Certificate errors that a new login doesn't fix carry no step-up signal.
+    let resp = env
+        .http
+        .post(format!("{}/api/sign", env.base))
+        .bearer_auth(&key)
+        .header("x-signer-token", "signer-otro")
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 403);
+    assert!(resp.headers().get("www-authenticate").is_none());
+    let v: Value = serde_json::from_slice(&resp.bytes().await.unwrap()).unwrap();
+    assert_eq!(
+        v,
+        json!({"detail": "El certificado no pertenece al usuario"})
+    );
+
+    // Listing one's certificates needs no second factor.
+    let (s, v, _) = env
+        .call(
+            Method::GET,
+            "/api/certificates",
+            &key,
+            Some("signer-sin-2fa"),
+            None,
+        )
+        .await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["certificates"][0]["id"], id.as_str());
+}

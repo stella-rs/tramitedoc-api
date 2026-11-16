@@ -65,6 +65,7 @@ fn server_use_cases(
         audit: db.clone(),
         certificates: db.clone(),
         vault,
+        logos: db.clone(),
         profiles: db,
         admins: zitadel.clone(),
         signers: zitadel,

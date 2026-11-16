@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use api_application::ServerUseCases;
 use api_application::memory::{
-    MemoryAudit, MemoryCertificates, MemoryKeys, MemoryProfiles, MemorySessions, StaticSigners,
+    MemoryAudit, MemoryCertificates, MemoryKeys, MemoryLogos, MemoryProfiles, MemorySessions,
+    StaticSigners,
 };
 use api_domain::{Admin, AdminAuthenticator, SignerIdentity};
 use td_domain::model::{MachineInfo, TrustedIssuers};
@@ -143,7 +144,7 @@ pub fn test_config() -> Settings {
 /// Master key of the test vault (32 bytes 0..31).
 pub const TEST_MASTER_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
-/// Zitadel users for `X-Signer-Token`: `signer-juan` owns `fir.p12` (DNI 12345678); logged in now with 2FA except `signer-sin-2fa` and `signer-viejo`.
+/// Zitadel users for `X-Signer-Token`: `signer-juan` owns `fir.p12` (DNI 12345678); logged in now with 2FA except `signer-sin-2fa`, `signer-viejo` and `signer-sin-auth-time`.
 pub fn test_signers() -> StaticSigners {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -165,6 +166,10 @@ pub fn test_signers() -> StaticSigners {
         auth_time: Some(now - 86_400_000_000),
         ..user("u-juan", "Juan Prueba", "12345678")
     };
+    let no_auth_time = SignerIdentity {
+        auth_time: None,
+        ..user("u-juan", "Juan Prueba", "12345678")
+    };
     StaticSigners {
         users: [
             ("signer-juan", user("u-juan", "Juan Prueba", "12345678")),
@@ -172,6 +177,7 @@ pub fn test_signers() -> StaticSigners {
             ("signer-sin-dni", user("u-sin-dni", "Sin DNI", "")),
             ("signer-sin-2fa", no_2fa),
             ("signer-viejo", old),
+            ("signer-sin-auth-time", no_auth_time),
         ]
         .into_iter()
         .map(|(t, u)| (t.to_string(), u))
@@ -186,6 +192,7 @@ pub fn test_server(keys: Arc<MemoryKeys>) -> ServerUseCases {
         audit: Arc::new(MemoryAudit::new(keys.clone())),
         keys,
         profiles: Arc::new(MemoryProfiles::default()),
+        logos: Arc::new(MemoryLogos::default()),
         admins: Arc::new(FakeAdmins),
         signers: Arc::new(test_signers()),
         sessions: Arc::new(MemorySessions::default()),
