@@ -1,4 +1,4 @@
-//! Server certificates: admins upload a `.pfx` (sealed with the master key); Zitadel users sign with the ones that belong to them.
+//! Server certificates: admins upload a `.pfx` (sealed with the master key); their owners sign with them.
 
 use api_domain::{
     NewServerCertificate, ServerCertificate, ServerCertificateUpdate, SignerIdentity, StepUpReason,
@@ -176,7 +176,7 @@ impl ServerUseCases {
             .collect())
     }
 
-    /// Step-up a signer needs before using a server certificate: a second factor, logged in within `max_auth_age_secs`.
+    /// Step-up required for a server certificate: second factor, logged in within `max_auth_age_secs`.
     pub(crate) fn step_up_for(&self, signer: &SignerIdentity) -> Option<StepUpRequired> {
         let max_age = self.max_auth_age_secs as i64 * 1_000_000;
         let reason = if !signer.mfa {

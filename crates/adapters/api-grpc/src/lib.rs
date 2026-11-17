@@ -1,4 +1,4 @@
-//! Inbound gRPC (server mode): API-key bearer for signing/documents, Zitadel `admin` JWT for administration, open system service.
+//! Inbound gRPC (server mode): API key for signing/documents, Zitadel `admin` JWT for admin, open system service.
 
 mod admin;
 mod convert;
@@ -86,7 +86,7 @@ impl SystemService for ApiServices {
     }
 }
 
-/// Server gRPC services (plus `grpc.health.v1` and reflection), ready to mount beside the REST API via `Routes::into_axum_router`.
+/// Server gRPC services plus health and reflection, mountable beside REST via `Routes::into_axum_router`.
 pub async fn api_routes(server: ServerUseCases, version: impl Into<String>) -> Routes {
     let api = ApiServices::new(server, version);
 

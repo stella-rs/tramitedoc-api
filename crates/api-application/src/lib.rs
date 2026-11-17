@@ -1,4 +1,4 @@
-//! Server use cases (1.x REST API rules): API keys, allowed domains, signing profiles, signing with audit and key administration; new keys honour `check_domains`/`expires_at` and everything stays in memory.
+//! Server use cases (1.x REST rules): API keys, domains, signing profiles, audited signing, key admin.
 
 use std::sync::Arc;
 

@@ -9,8 +9,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The signing engine is a private git dependency (stella-rs/tramitedoc-agent): AGENT_REPO_TOKEN is a
-# fine-grained token with read-only "Contents" access to that repository.
+# AGENT_REPO_TOKEN: fine-grained token with read-only Contents on the private stella-rs/tramitedoc-agent engine repo.
 env:
   CARGO_TERM_COLOR: always
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
@@ -62,7 +61,7 @@ jobs:
         run: cargo test -p api-postgres --locked -- --nocapture
 
   architecture:
-    # Hexagonal rules (see Cargo.toml): api-domain ← api-application ← adapters ← services; adapters never depend on each other.
+    # Hexagonal rules (see Cargo.toml): domain ← application ← adapters ← services; adapters are independent.
     name: Hexagonal architecture
     runs-on: ubuntu-latest
     steps:

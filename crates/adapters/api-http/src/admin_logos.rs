@@ -1,5 +1,4 @@
-//! `/api/admin/keys/{key_id}/logos*` (2.x): each system's stamp logos (PNG, one per kind), Zitadel `admin` role;
-//! `/api/logos/{kind}`: the calling system reads its own logo with its API key.
+//! Per-system stamp logos (2.x, PNG, one per kind): admin CRUD, and `/api/logos/{kind}` for the system itself.
 
 use api_domain::SystemLogo;
 use axum::Json;

@@ -1,4 +1,4 @@
-//! Entities: each one registers its Zitadel (issuer, accepted audiences, DNI claim); keys and server certificates belong to one.
+//! Entities: each registers its Zitadel (issuer, audiences, DNI claim) and owns keys and server certificates.
 
 use api_domain::{ApiKey, NewTenant, SignerIssuer, Tenant, TenantUpdate};
 use td_domain::{DomainError, Result};

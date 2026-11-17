@@ -1,4 +1,4 @@
-//! `POST /api/sign-receipts`: a system without Zitadel reports a PDF signed with the agent; the API checks it and audits the declared user.
+//! `POST /api/sign-receipts`: the API checks an agent-signed PDF reported by a system and audits the declared user.
 
 mod common;
 

@@ -1,4 +1,4 @@
-//! DNIe sign sessions: create (system + Zitadel user), fetch and complete (agent, with a one-time ticket), status and result (system).
+//! DNIe sign sessions: created by a system, completed by the agent with a one-time ticket, polled by the system.
 
 use api_domain::{
     ApiKey, AuditAction, AuditDetails, NewAuditEntry, SessionOptions, SessionStatus, SignSession,

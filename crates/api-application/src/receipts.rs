@@ -1,4 +1,4 @@
-//! Receipts from systems without Zitadel: the signed PDF is checked here and recorded with the user the system declares.
+//! Receipts from systems without Zitadel: the signed PDF is verified and recorded with the declared user.
 
 use api_domain::{ApiKey, AuditAction, AuditDetails, NewAuditEntry, SignerIdentity};
 use sha2::{Digest, Sha256};

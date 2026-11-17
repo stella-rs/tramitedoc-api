@@ -1,5 +1,4 @@
-//! Entities over REST: admin CRUD and validation, and isolation — a system only accepts tokens from its entity's
-//! Zitadel, and users only see and sign with their entity's server certificates.
+//! Entities over REST: admin CRUD, and isolation of Zitadel tokens and server certificates per entity.
 
 mod common;
 

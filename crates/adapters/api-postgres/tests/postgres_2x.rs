@@ -1,4 +1,4 @@
-//! 2.x tables on real PostgreSQL (only with `TD_TEST_DATABASE_URL`, wiped first): require_signer, signer audit, server certificates and entities.
+//! 2.x tables on real PostgreSQL (only with `TD_TEST_DATABASE_URL`, which is wiped first).
 
 use api_domain::*;
 use api_postgres::Postgres;

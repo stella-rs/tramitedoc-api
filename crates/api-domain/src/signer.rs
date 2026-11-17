@@ -19,8 +19,7 @@ pub struct SignerIdentity {
     pub tenant_id: Option<String>,
 }
 
-/// Verifies a signer token: Unauthenticated when invalid, Internal when signer auth is not configured.
-/// `issuer` = the entity's Zitadel the token must come from; `None` = the global configuration.
+/// Verifies a signer token against `issuer` (`None` = global): Unauthenticated, or Internal if unconfigured.
 pub trait SignerAuthenticator: Send + Sync {
     fn authenticate<'a>(
         &'a self,

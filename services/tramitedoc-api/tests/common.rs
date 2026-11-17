@@ -144,7 +144,7 @@ pub fn test_config() -> Settings {
 /// Master key of the test vault (32 bytes 0..31).
 pub const TEST_MASTER_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
-/// Zitadel users for `X-Signer-Token`: `signer-juan` owns `fir.p12` (DNI 12345678); logged in now with 2FA except `signer-sin-2fa`, `signer-viejo` and `signer-sin-auth-time`.
+/// Signer users: `signer-juan` owns `fir.p12` (DNI 12345678); all have fresh 2FA except the `sin-*`/`viejo` ones.
 pub fn test_signers() -> StaticSigners {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

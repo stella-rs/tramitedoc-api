@@ -1,4 +1,4 @@
-# Local server: `docker compose up -d tramitedoc-db tramitedoc-redis` (DB + Redis; `make setup` and `make dev` do it) or `GITHUB_TOKEN=$(gh auth token) docker compose up -d --build` (DB + REST/gRPC on :8000).
+# `docker compose up -d tramitedoc-db tramitedoc-redis` for dev; `up -d --build` (needs GITHUB_TOKEN) adds the API on :8000.
 
 services:
   tramitedoc-db:

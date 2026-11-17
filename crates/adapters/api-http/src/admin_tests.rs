@@ -1,4 +1,4 @@
-//! `/api/admin/test-templates` and `/api/admin/keys/{key_id}/test-sign`: bundled PDF templates signed with the test certificate, to check a system's profiles from the console.
+//! Admin test templates and test-sign: bundled PDFs signed with the test cert to check a system's profiles.
 
 use std::time::Instant;
 

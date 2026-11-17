@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
-# Hexagonal layers (checked by the CI `architecture` job): api-domain ← api-application ← adapters/* ← services/*
-# The signing engine (td-*) comes from tramitedoc-agent as a git dependency pinned to one revision; adapters never depend on each other.
+# Hexagonal layers (CI `architecture` job): api-domain ← api-application ← adapters/* ← services/*.
 members = [
   "crates/api-domain",
   "crates/api-application",
@@ -91,7 +90,7 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
-# Temporary until tramitedoc-agent is pushed and the rev bumped: the engine from the local working copy (all ten together).
+# Temporary until tramitedoc-agent is pushed: the engine from the local working copy (all ten together).
 [patch."https://github.com/stella-rs/tramitedoc-agent"]
 td-domain = { path = "../tramitedoc-agent/crates/td-domain" }
 td-application = { path = "../tramitedoc-agent/crates/td-application" }

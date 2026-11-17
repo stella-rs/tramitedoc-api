@@ -1,4 +1,4 @@
-//! Server mode (`tramitedoc-api`): API keys, domains, audit, admins, signing profiles; dates are epoch µs (timestamptz), ids text UUIDs.
+//! Server-mode domain: API keys, domains, audit, admins, profiles; dates are epoch µs, ids text UUIDs.
 
 pub use td_domain::ports::BoxFuture;
 pub use td_domain::{DomainError, Result};
@@ -34,8 +34,7 @@ pub struct ApiKey {
     pub check_domains: bool,
     /// Every signature must carry a Zitadel-verified user (`X-Signer-Token`).
     pub require_signer: bool,
-    /// Entity the system belongs to: its users' tokens are validated with that entity's Zitadel.
-    /// `None` = legacy key, validated with the global `zitadel.issuer`.
+    /// Owning entity, whose Zitadel validates its users' tokens; `None` = legacy key (global `zitadel.issuer`).
     pub tenant_id: Option<String>,
     pub created_at: Micros,
     pub last_used_at: Option<Micros>,
@@ -189,7 +188,7 @@ pub struct Admin {
     pub subject: String,
 }
 
-/// Verifies an admin token (Zitadel JWT in `api-zitadel`): Unauthenticated, Forbidden (no role) or Internal (no config).
+/// Verifies an admin Zitadel JWT: Unauthenticated, Forbidden (no role) or Internal (no config).
 pub trait AdminAuthenticator: Send + Sync {
     fn authenticate<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<Admin>>;
 }

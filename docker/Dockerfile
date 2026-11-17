@@ -1,6 +1,5 @@
 # syntax=docker/dockerfile:1
-# Signing server image (REST + gRPC on :8000). Build with a token that can read stella-rs/tramitedoc-agent:
-#   docker build --secret id=github_token,env=GITHUB_TOKEN -f docker/Dockerfile -t tramitedoc-api .
+# REST + gRPC on :8000. Build: docker build --secret id=github_token,env=GITHUB_TOKEN -f docker/Dockerfile -t tramitedoc-api .
 
 FROM rust:1-slim-bookworm AS build
 RUN apt-get update \

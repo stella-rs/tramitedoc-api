@@ -1,4 +1,4 @@
-//! Replays the frozen 1.x REST session (`contracts/rest/session.json`) comparing status, headers and normalized body (signed PDFs: headers only).
+//! Replays the frozen 1.x REST session comparing status, headers and normalized body (signed PDFs: headers only).
 
 mod common;
 

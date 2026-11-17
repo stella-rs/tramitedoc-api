@@ -1,4 +1,4 @@
-//! Server-mode REST API compatible with 1.x FastAPI (contract in `contracts/rest/session.json`); API key auth, Zitadel `admin` JWT for `/api/admin/*`, 2.x DNIe sign sessions.
+//! Server-mode REST API, 1.x FastAPI-compatible (`contracts/rest/session.json`), plus 2.x DNIe sign sessions.
 
 mod admin;
 mod admin_logos;

@@ -1,5 +1,4 @@
-//! Zitadel JWTs (1.x `auth.py`): OIDC discovery, 1 h JWKS cache per issuer; admins (central Zitadel) need the `admin` role;
-//! signers an accepted audience of their entity's Zitadel (or of the global one for legacy keys); closed without a project id (1.x fix).
+//! Zitadel JWTs (1.x `auth.py`): per-issuer OIDC/JWKS cache; admins need `admin`, signers their entity's audience.
 
 use std::collections::HashMap;
 use std::sync::Arc;

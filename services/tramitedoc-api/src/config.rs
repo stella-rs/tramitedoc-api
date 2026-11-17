@@ -1,4 +1,4 @@
-//! Layered configuration (viper-like): defaults < config/default.toml < config/{APP_ENV}.toml < config/local.toml < 1.x env vars < TRAMITEDOC__SECTION__KEY (2.0.0-beta.1) < APP__SECTION__KEY.
+//! Layered config: defaults < default.toml < {APP_ENV}.toml < local.toml < 1.x env < TRAMITEDOC__* < APP__*.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;

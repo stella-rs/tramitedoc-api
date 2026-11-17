@@ -1,4 +1,4 @@
-//! Command line, same commands as 1.x: `serve | migrate | create-key --name N [--check-domains] [--require-signer] [--expires-at ISO] [--tenant UUID|SLUG] | list-keys`.
+//! Command line, same commands as 1.x (see `USAGE`).
 
 pub const USAGE: &str = "Uso: tramitedoc-api [serve | migrate | create-key --name NOMBRE [--check-domains] [--require-signer] [--expires-at ISO8601] [--tenant UUID|SLUG] | list-keys | --version]";
 

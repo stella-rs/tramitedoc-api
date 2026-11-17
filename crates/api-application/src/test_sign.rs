@@ -1,4 +1,4 @@
-//! Console test runs: a system's profile applied to a bundled template, signed with a test certificate and validated; no audit entry.
+//! Console test runs: a profile applied to a bundled template, signed with a test cert, validated; no audit.
 
 use api_domain::SigningProfile;
 use td_application::{SignKind, SignOptions, SignedDocument, ValidatedSignature};
@@ -32,7 +32,7 @@ pub struct TestInput<'a> {
 }
 
 impl ServerUseCases {
-    /// Signs like `/api/sign` with `profile` (fields and level), but from memory and without touching the key or the audit log.
+    /// Signs like `/api/sign` with `profile`, but from memory and without touching the key or the audit log.
     pub async fn test_sign(
         &self,
         profile: Option<&SigningProfile>,

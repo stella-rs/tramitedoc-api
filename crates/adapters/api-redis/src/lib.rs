@@ -1,4 +1,4 @@
-//! Sign sessions in Redis: `td:sign-session:{id}` (JSON), `:original` and `:signed` (PDF bytes), `:claim` (SET NX); everything expires.
+//! Redis sign sessions: `td:sign-session:{id}` JSON, `:original`/`:signed` PDFs, `:claim` (SET NX); all expire.
 
 use api_domain::{
     BoxFuture, DomainError, Result, SessionOptions, SessionStatus, SignSession, SignSessionStore,

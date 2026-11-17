@@ -1,4 +1,4 @@
-//! API keys, domains, audit and signing profiles on the 1.x PostgreSQL schema (idempotent migrations); runtime queries, no DB to build.
+//! PostgreSQL repositories on the 1.x schema (idempotent migrations); runtime queries, so no DB needed to build.
 
 use std::time::Duration;
 

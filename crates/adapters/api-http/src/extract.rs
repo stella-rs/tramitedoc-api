@@ -96,7 +96,7 @@ pub fn key_id(raw: &str) -> Result<String, ApiError> {
     })
 }
 
-/// pydantic-core's `uuid` crate `Uuid::parse_str` (simple, hyphenated, `{…}`, `urn:uuid:…`) with its errors; returns lowercase hyphenated.
+/// `Uuid::parse_str` as pydantic-core does it (same formats and errors); returns lowercase hyphenated.
 pub fn parse_uuid(s: &str) -> Result<String, String> {
     const GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
     let hyphenated = |t: &str| {
@@ -126,7 +126,7 @@ pub fn parse_uuid(s: &str) -> Result<String, String> {
             &h[20..32]
         ));
     }
-    // Diagnosis (`InvalidUuid::into_err`): at exact `{…}`/`urn:uuid:…` length the index ignores the prefix, else counts it (as pydantic).
+    // Like pydantic: at exact `{…}`/`urn:uuid:…` length the error index ignores the prefix, else counts it.
     let braced = s.len() >= 2 && s.starts_with('{') && s.ends_with('}');
     let (inner, offset, simple) = if braced && s.len() == 38 {
         (&s[1..37], 0, false)

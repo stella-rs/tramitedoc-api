@@ -138,7 +138,7 @@ impl ServerUseCases {
             .map_err(Into::into)
     }
 
-    /// Like [`sign`](Self::sign), with a profile (from [`profile_for`](Self::profile_for)) supplying defaults and the level.
+    /// Like [`sign`](Self::sign), with a profile supplying defaults and the signature level.
     pub async fn sign_with_profile(
         &self,
         key: &ApiKey,

@@ -1,4 +1,4 @@
-//! DNIe sign sessions over REST: the system creates one for a Zitadel user, a simulated agent signs it with `fir.p12` and the API verifies it.
+//! DNIe sign sessions over REST: created for a Zitadel user, signed by a simulated agent and verified by the API.
 
 mod common;
 

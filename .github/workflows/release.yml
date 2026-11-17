@@ -1,7 +1,6 @@
 name: Release
 
-# Tags v2.* publish ghcr.io/<owner>/tramitedoc-api:<version> plus :beta (pre-release) or :latest (stable).
-# Pull requests that touch the image only build it and run a smoke test.
+# Tags v2.* publish ghcr.io/<owner>/tramitedoc-api:<version> + :beta/:latest; image PRs only build and smoke-test.
 on:
   push:
     tags: ["v[2-9].*"]

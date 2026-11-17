@@ -1,4 +1,4 @@
-//! Per-system logos: admin upload (validated PNG) and the logo a signature uses when neither the request nor the profile gives one.
+//! Per-system logos: admin upload (validated PNG) and the fallback logo a signature uses.
 
 use api_domain::{ApiKey, LOGO_KINDS, NewSystemLogo, SystemLogo, SystemLogoRepository};
 use sha2::{Digest, Sha256};
@@ -33,7 +33,7 @@ pub fn check_logo_kind(raw: &str) -> Result<&'static str> {
         })
 }
 
-/// PNG of at most [`MAX_LOGO_BYTES`] and [`MAX_LOGO_SIDE`] per side that decodes completely; returns (width, height).
+/// PNG within [`MAX_LOGO_BYTES`] and [`MAX_LOGO_SIDE`] that fully decodes; returns (width, height).
 pub fn validate_logo_png(png: &[u8]) -> Result<(u32, u32)> {
     if !png.starts_with(PNG_MAGIC) {
         return Err(DomainError::invalid("El logo debe ser una imagen PNG"));
@@ -63,7 +63,7 @@ pub fn validate_logo_png(png: &[u8]) -> Result<(u32, u32)> {
     Ok((w, h))
 }
 
-/// Stored-logo kind a signature uses: `membrete`, or its stamp style (`""` follows `visto_bueno`); `None` for an unknown style.
+/// Logo kind a signature uses: `membrete` or its stamp style (`""` follows `visto_bueno`); `None` if unknown.
 pub fn logo_kind_for(kind: SignKind, stamp_style: &str, visto_bueno: bool) -> Option<&'static str> {
     if kind == SignKind::Membrete {
         return Some("membrete");
@@ -148,7 +148,7 @@ impl ServerUseCases {
     }
 }
 
-/// The system's stored PNG when it applies: request `logo_url` > profile `logo_url` (both already merged into `opts`) > stored logo of the effective kind > server default (`None`).
+/// Logo precedence: request/profile `logo_url` (merged in `opts`) > stored logo of the kind > server default.
 pub async fn resolve_logo(
     logos: &dyn SystemLogoRepository,
     api_key_id: &str,

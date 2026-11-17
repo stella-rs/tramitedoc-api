@@ -1,4 +1,4 @@
-//! System logos over REST: admin CRUD and validation, profile stamp styles, and the stored logo applied by test-sign, `/api/sign` and DNIe sessions.
+//! System logos over REST: admin CRUD, profile stamp styles, and the stored logo applied when signing.
 
 mod common;
 
