@@ -21,6 +21,7 @@ fn details_row(r: &PgRow) -> std::result::Result<AuditDetails, sqlx::Error> {
             dni: text("signer_dni")?,
             mfa: r.try_get::<Option<bool>, _>("signer_mfa")?.unwrap_or(false),
             auth_time: None,
+            tenant_id: None,
         }),
         None => None,
     };

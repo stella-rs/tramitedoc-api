@@ -1,4 +1,4 @@
-//! 2.x tables on real PostgreSQL (only with `TD_TEST_DATABASE_URL`, wiped first): require_signer, signer audit and server certificates.
+//! 2.x tables on real PostgreSQL (only with `TD_TEST_DATABASE_URL`, wiped first): require_signer, signer audit, server certificates and entities.
 
 use api_domain::*;
 use api_postgres::Postgres;
@@ -29,6 +29,7 @@ async fn postgres_2x() {
             key_hash: "h".repeat(64),
             check_domains: false,
             require_signer: true,
+            tenant_id: None,
             expires_at: None,
         },
     )
@@ -55,6 +56,7 @@ async fn postgres_2x() {
         dni: "12345678".into(),
         mfa: true,
         auth_time: None,
+        tenant_id: None,
     };
     pg.record(NewAuditEntry {
         api_key_id: Some(k.id.clone()),
@@ -88,12 +90,18 @@ async fn postgres_2x() {
         not_before: 1_700_000_000_000_000,
         not_after: 2_000_000_000_000_000,
         allowed_subjects: vec!["u-2".into()],
+        tenant_id: None,
         sealed: vec![1, 2, 3],
     };
     let c = ServerCertificateRepository::insert(&pg, new.clone())
         .await
         .unwrap();
-    assert!(c.is_active && c.usable_by("u-x", "12345678") && c.usable_by("u-2", ""));
+    let who = |sub: &str, dni: &str| SignerIdentity {
+        subject: sub.into(),
+        dni: dni.into(),
+        ..Default::default()
+    };
+    assert!(c.is_active && c.usable_by(&who("u-x", "12345678")) && c.usable_by(&who("u-2", "")));
     let dup = ServerCertificateRepository::insert(&pg, new)
         .await
         .unwrap_err();
@@ -127,4 +135,123 @@ async fn postgres_2x() {
             .unwrap()
             .is_none()
     );
+}
+
+#[tokio::test]
+async fn postgres_tenants() {
+    let Some(pg) = fresh().await else { return };
+    let t = TenantRepository::insert(
+        &pg,
+        NewTenant {
+            slug: "entidadslug0000001".into(),
+            name: "GORE Ayacucho".into(),
+            issuer: "https://auth.gra.test".into(),
+            audiences: vec!["sgd-client".into()],
+            dni_claim: "dni".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(t.is_active);
+    assert_eq!(
+        TenantRepository::find_by_slug(&pg, &t.slug).await.unwrap(),
+        Some(t.clone())
+    );
+    let dup = TenantRepository::insert(
+        &pg,
+        NewTenant {
+            slug: "entidadslug0000002".into(),
+            ..NewTenant {
+                slug: String::new(),
+                name: t.name.clone(),
+                issuer: t.issuer.clone(),
+                audiences: t.audiences.clone(),
+                dni_claim: "dni".into(),
+            }
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(dup, DomainError::Conflict(_)), "{dup}");
+
+    // Key and certificate attached to the entity.
+    let k = ApiKeyRepository::insert(
+        &pg,
+        NewApiKey {
+            name: "SGD GRA".into(),
+            slug: "sgdgraslug00000001".into(),
+            key_hash: "t".repeat(64),
+            check_domains: false,
+            require_signer: true,
+            tenant_id: Some(t.id.clone()),
+            expires_at: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(k.tenant_id.as_deref(), Some(t.id.as_str()));
+    let c = ServerCertificateRepository::insert(
+        &pg,
+        NewServerCertificate {
+            name: "Firma".into(),
+            subject: "CN=X".into(),
+            issuer: "CN=CA".into(),
+            serial: "1".into(),
+            dni: "1".into(),
+            not_before: 0,
+            not_after: 1,
+            allowed_subjects: vec![],
+            tenant_id: Some(t.id.clone()),
+            sealed: vec![1],
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(c.tenant_id.as_deref(), Some(t.id.as_str()));
+
+    // The database refuses to delete an entity in use.
+    let in_use = TenantRepository::delete(&pg, &t.id).await.unwrap_err();
+    assert!(matches!(in_use, DomainError::Conflict(_)), "{in_use}");
+
+    // Detach both, update the entity, then delete it.
+    let detach = ApiKeyUpdate {
+        tenant_id: Some(None),
+        ..Default::default()
+    };
+    ApiKeyRepository::update(&pg, &k.id, &detach).await.unwrap();
+    assert_eq!(
+        ApiKeyRepository::get(&pg, &k.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .tenant_id,
+        None
+    );
+    let c2 = ServerCertificateRepository::update(
+        &pg,
+        &c.id,
+        &ServerCertificateUpdate {
+            tenant_id: Some(None),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(c2.tenant_id, None);
+    let t2 = TenantRepository::update(
+        &pg,
+        &t.id,
+        &TenantUpdate {
+            audiences: Some(vec!["a".into(), "b".into()]),
+            is_active: Some(false),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(!t2.is_active && t2.audiences == ["a", "b"] && t2.updated_at >= t.updated_at);
+    assert!(TenantRepository::delete(&pg, &t.id).await.unwrap());
+    assert!(TenantRepository::get(&pg, &t.id).await.unwrap().is_none());
 }

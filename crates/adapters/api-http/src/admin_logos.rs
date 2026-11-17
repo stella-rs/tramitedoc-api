@@ -1,9 +1,11 @@
-//! `/api/admin/keys/{key_id}/logos*` (2.x): each system's stamp logos (PNG, one per kind), Zitadel `admin` role.
+//! `/api/admin/keys/{key_id}/logos*` (2.x): each system's stamp logos (PNG, one per kind), Zitadel `admin` role;
+//! `/api/logos/{kind}`: the calling system reads its own logo with its API key.
 
 use api_domain::SystemLogo;
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
@@ -102,4 +104,21 @@ pub(crate) async fn delete(
         .await
         .map_err(logos)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /api/logos/{kind}` (API key): the raw PNG of the caller's logo, for clients that stamp on their side (Firma Perú).
+pub(crate) async fn own(
+    State(api): St,
+    Path(kind): Path<String>,
+    Bearer(token): Bearer,
+) -> ApiResult<Response> {
+    let key = api.server.authenticate(&token).await.map_err(logos)?;
+    let (logo, png) = api.server.own_logo(&key, &kind).await.map_err(logos)?;
+    let mut resp = png.into_response();
+    let h = resp.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
+    if let Ok(etag) = HeaderValue::from_str(&format!("\"{}\"", logo.sha256)) {
+        h.insert(header::ETAG, etag);
+    }
+    Ok(resp)
 }

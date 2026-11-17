@@ -218,3 +218,68 @@ async fn zitadel_tokens() {
         "401 No autorizado"
     );
 }
+
+/// Entities: a signer token is validated only against its entity's issuer and audiences, each with its own JWKS cache.
+#[tokio::test]
+async fn signer_tokens_per_entity_issuer() {
+    use api_domain::{SignerAuthenticator, SignerIssuer};
+    let (iss_a, hits_a) = issuer(json!({"keys": [rsa_jwk(KID)]})).await;
+    let (iss_b, hits_b) = issuer(json!({"keys": [rsa_jwk(KID)]})).await;
+    // Global issuer = A (legacy keys); entity B has its own Zitadel.
+    let v = verifier(&iss_a, "", PROJECT);
+    let signer = |t: String, i: Option<SignerIssuer>| {
+        let v = &v;
+        async move { SignerAuthenticator::authenticate(v, &t, i.as_ref()).await }
+    };
+    let entity_b = SignerIssuer {
+        issuer: iss_b.clone(),
+        audiences: vec!["sgd-b".into()],
+        dni_claim: "documento".into(),
+    };
+    let user = |iss: &str, aud: &str| {
+        token(
+            iss,
+            json!({"sub": "u-1", "aud": [aud], "documento": "12345678", "name": "Juan"}),
+            KID,
+        )
+    };
+
+    let ok = signer(user(&iss_b, "sgd-b"), Some(entity_b.clone()))
+        .await
+        .unwrap();
+    assert_eq!((ok.subject.as_str(), ok.dni.as_str()), ("u-1", "12345678"));
+
+    // Entity A's token (same key, same sub) is not valid for entity B, nor the wrong audience.
+    let wrong_iss = signer(user(&iss_a, "sgd-b"), Some(entity_b.clone())).await;
+    assert!(
+        matches!(&wrong_iss, Err(DomainError::Unauthenticated(m)) if m.contains("Invalid issuer")),
+        "{wrong_iss:?}"
+    );
+    let wrong_aud = signer(user(&iss_b, "otra-app"), Some(entity_b.clone())).await;
+    assert!(
+        matches!(wrong_aud, Err(DomainError::Unauthenticated(_))),
+        "{wrong_aud:?}"
+    );
+
+    // Without an entity the global issuer applies: B's token fails there.
+    let global = signer(user(&iss_b, PROJECT), None).await;
+    assert!(
+        matches!(global, Err(DomainError::Unauthenticated(_))),
+        "{global:?}"
+    );
+    assert!(signer(user(&iss_a, PROJECT), None).await.is_ok());
+
+    // Each issuer's JWKS was fetched from that issuer, once.
+    assert_eq!(
+        (hits_a.load(Ordering::SeqCst), hits_b.load(Ordering::SeqCst)),
+        (1, 1)
+    );
+
+    // An entity without audiences is a configuration error, never "any app".
+    let open = SignerIssuer {
+        audiences: vec![],
+        ..entity_b
+    };
+    let r = signer(user(&iss_b, "sgd-b"), Some(open.clone())).await;
+    assert!(matches!(r, Err(DomainError::Internal(_))), "{r:?}");
+}

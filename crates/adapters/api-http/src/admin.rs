@@ -23,7 +23,7 @@ pub(crate) async fn admin(api: &Api, token: &str) -> ApiResult<()> {
         .map_err(|e| map(e, Mapping::Admin))
 }
 
-/// 1.x shape; `require_signer` (2.x) appears only when on, so 1.x clients see the same JSON.
+/// 1.x shape; `require_signer` and `tenant_id` (2.x) appear only when set, so 1.x clients see the same JSON.
 fn key_json(k: &ApiKey) -> Value {
     let mut v = json!({
         "id": k.id, "slug": k.slug, "name": k.name, "is_active": k.is_active, "check_domains": k.check_domains,
@@ -33,6 +33,9 @@ fn key_json(k: &ApiKey) -> Value {
     });
     if k.require_signer {
         v["require_signer"] = json!(true);
+    }
+    if let Some(t) = &k.tenant_id {
+        v["tenant_id"] = json!(t);
     }
     v
 }
@@ -97,6 +100,9 @@ struct CreateKeyBody {
     require_signer: bool,
     #[serde(default)]
     expires_at: Option<String>,
+    /// Entity (UUID or slug).
+    #[serde(default)]
+    tenant_id: Option<String>,
 }
 
 impl Body for CreateKeyBody {
@@ -118,29 +124,43 @@ pub(crate) async fn create_key(
             body.check_domains,
             body.require_signer,
             expires_at,
+            body.tenant_id.as_deref(),
         )
         .await
         .map_err(|e| map(e, Mapping::Admin))?;
-    Ok((
-        StatusCode::CREATED,
-        Json(json!({
-            "message": "API key creada. Guárdala, no se mostrará de nuevo.",
-            "key": raw,
-            "name": key.name,
-            "id": key.id,
-            "slug": key.slug,
-        })),
-    )
-        .into_response())
+    let mut out = json!({
+        "message": "API key creada. Guárdala, no se mostrará de nuevo.",
+        "key": raw,
+        "name": key.name,
+        "id": key.id,
+        "slug": key.slug,
+    });
+    if let Some(t) = &key.tenant_id {
+        out["tenant_id"] = json!(t);
+    }
+    Ok((StatusCode::CREATED, Json(out)).into_response())
 }
 
-pub(crate) async fn list_keys(State(api): St, Bearer(token): Bearer) -> ApiResult<Json<Value>> {
+/// `?tenant_id=<uuid|slug>` lists only that entity's systems.
+pub(crate) async fn list_keys(
+    State(api): St,
+    Query(query): Query<HashMap<String, String>>,
+    Bearer(token): Bearer,
+) -> ApiResult<Json<Value>> {
     admin(&api, &token).await?;
-    let keys = api
+    let mut keys = api
         .server
         .list_keys()
         .await
         .map_err(|e| map(e, Mapping::Admin))?;
+    if let Some(reference) = query.get("tenant_id").filter(|r| !r.trim().is_empty()) {
+        let tenant = api
+            .server
+            .get_tenant(reference)
+            .await
+            .map_err(|e| map(e, Mapping::Admin))?;
+        keys.retain(|k| k.tenant_id.as_deref() == Some(tenant.id.as_str()));
+    }
     Ok(Json(json!({
         "keys": keys.iter().map(key_json).collect::<Vec<_>>(),
         "total": keys.len(),
@@ -174,6 +194,9 @@ struct UpdateKeyBody {
     require_signer: Option<bool>,
     #[serde(default, deserialize_with = "present")]
     expires_at: Option<Option<String>>,
+    /// Entity (UUID or slug); `null` detaches the key.
+    #[serde(default, deserialize_with = "present")]
+    tenant_id: Option<Option<String>>,
 }
 
 impl Body for UpdateKeyBody {
@@ -219,6 +242,7 @@ pub(crate) async fn update_key(
         check_domains: body.check_domains,
         require_signer: body.require_signer,
         expires_at,
+        tenant_id: body.tenant_id,
     };
     let key = api
         .server

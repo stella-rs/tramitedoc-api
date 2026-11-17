@@ -58,6 +58,7 @@ async fn postgres_repository() {
             key_hash: "h1".into(),
             check_domains: true,
             require_signer: false,
+            tenant_id: None,
             expires_at: Some(4_102_444_800_000_000), // 2100-01-01
         },
     )

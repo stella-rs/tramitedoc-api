@@ -31,6 +31,7 @@ impl AdminService for ApiServices {
                 r.check_domains,
                 false,
                 r.expires_at.as_ref().map(micros),
+                None,
             )
             .await
             .map_err(to_status)?;
@@ -77,6 +78,7 @@ impl AdminService for ApiServices {
             name: r.name,
             check_domains: r.check_domains,
             require_signer: None,
+            tenant_id: None,
             expires_at: if r.clear_expires_at {
                 Some(None)
             } else {

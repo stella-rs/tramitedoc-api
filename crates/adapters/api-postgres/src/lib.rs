@@ -13,6 +13,7 @@ mod audit;
 mod certificates;
 mod logos;
 mod profiles;
+mod tenants;
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
@@ -34,7 +35,7 @@ pub(crate) fn from_micros(us: Micros) -> DateTime<Utc> {
     DateTime::from_timestamp_micros(us).unwrap_or_default()
 }
 
-const KEY_COLUMNS: &str = "id::text AS id, slug, name, is_active, check_domains, require_signer, created_at, last_used_at, expires_at";
+const KEY_COLUMNS: &str = "id::text AS id, slug, name, is_active, check_domains, require_signer, tenant_id::text AS tenant_id, created_at, last_used_at, expires_at";
 
 fn key_row(r: &PgRow) -> std::result::Result<ApiKey, sqlx::Error> {
     Ok(ApiKey {
@@ -44,6 +45,7 @@ fn key_row(r: &PgRow) -> std::result::Result<ApiKey, sqlx::Error> {
         is_active: r.try_get("is_active")?,
         check_domains: r.try_get("check_domains")?,
         require_signer: r.try_get("require_signer")?,
+        tenant_id: r.try_get("tenant_id")?,
         created_at: micros(r.try_get("created_at")?),
         last_used_at: r
             .try_get::<Option<DateTime<Utc>>, _>("last_used_at")?
@@ -91,8 +93,8 @@ impl ApiKeyRepository for Postgres {
     fn insert(&self, k: NewApiKey) -> BoxFuture<'_, Result<ApiKey>> {
         Box::pin(async move {
             let sql = format!(
-                "INSERT INTO api_keys (name, key_hash, check_domains, require_signer, expires_at, slug) \
-                 VALUES ($1, $2, $3, $4, $5, $6) RETURNING {KEY_COLUMNS}"
+                "INSERT INTO api_keys (name, key_hash, check_domains, require_signer, expires_at, slug, tenant_id) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7::uuid) RETURNING {KEY_COLUMNS}"
             );
             let row = sqlx::query(&sql)
                 .bind(&k.name)
@@ -101,6 +103,7 @@ impl ApiKeyRepository for Postgres {
                 .bind(k.require_signer)
                 .bind(k.expires_at.map(from_micros))
                 .bind(&k.slug)
+                .bind(k.tenant_id.as_deref())
                 .fetch_one(&self.pool)
                 .await
                 .map_err(db)?;
@@ -174,7 +177,8 @@ impl ApiKeyRepository for Postgres {
                    name = COALESCE($2, name), \
                    check_domains = COALESCE($3, check_domains), \
                    expires_at = CASE WHEN $4 THEN $5 ELSE expires_at END, \
-                   require_signer = COALESCE($6, require_signer) \
+                   require_signer = COALESCE($6, require_signer), \
+                   tenant_id = CASE WHEN $7 THEN $8::uuid ELSE tenant_id END \
                  WHERE id = $1::uuid",
             )
             .bind(id)
@@ -183,6 +187,8 @@ impl ApiKeyRepository for Postgres {
             .bind(u.expires_at.is_some())
             .bind(u.expires_at.flatten().map(from_micros))
             .bind(u.require_signer)
+            .bind(u.tenant_id.is_some())
+            .bind(u.tenant_id.clone().flatten())
             .execute(&self.pool)
             .await
             .map_err(db)?;

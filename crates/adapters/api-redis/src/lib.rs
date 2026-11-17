@@ -83,6 +83,9 @@ struct StoredSigner {
     dni: String,
     mfa: bool,
     auth_time: Option<i64>,
+    /// Absent in sessions stored before entities.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tenant_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -118,6 +121,7 @@ fn to_json(s: &SignSession) -> Result<String> {
             dni: u.dni.clone(),
             mfa: u.mfa,
             auth_time: u.auth_time,
+            tenant_id: u.tenant_id.clone(),
         },
         filename: s.filename.clone(),
         options: StoredOptions {
@@ -160,6 +164,7 @@ fn from_json(raw: &str) -> Result<SignSession> {
             dni: u.dni,
             mfa: u.mfa,
             auth_time: u.auth_time,
+            tenant_id: u.tenant_id,
         },
         filename: s.filename,
         options: SessionOptions {

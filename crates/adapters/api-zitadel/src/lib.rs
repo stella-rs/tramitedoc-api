@@ -1,9 +1,12 @@
-//! Zitadel JWTs (1.x `auth.py`): OIDC discovery, 1 h JWKS cache; admins need the `admin` role, signers an accepted audience; closed without a project id (1.x fix).
+//! Zitadel JWTs (1.x `auth.py`): OIDC discovery, 1 h JWKS cache per issuer; admins (central Zitadel) need the `admin` role;
+//! signers an accepted audience of their entity's Zitadel (or of the global one for legacy keys); closed without a project id (1.x fix).
 
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use api_domain::BoxFuture;
-use api_domain::{Admin, AdminAuthenticator, SignerAuthenticator, SignerIdentity};
+use api_domain::{Admin, AdminAuthenticator, SignerAuthenticator, SignerIdentity, SignerIssuer};
 use api_domain::{DomainError, Result};
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::jwk::JwkSet;
@@ -49,7 +52,8 @@ struct Cache {
 pub struct ZitadelVerifier {
     cfg: ZitadelConfig,
     client: reqwest::Client,
-    cache: Mutex<Cache>,
+    /// One discovery + JWKS cache per issuer (central Zitadel and each entity's), locked separately.
+    caches: Mutex<HashMap<String, Arc<Mutex<Cache>>>>,
 }
 
 /// Same texts as PyJWT, which 1.x returned in `detail`.
@@ -92,7 +96,7 @@ impl ZitadelVerifier {
         Ok(Self {
             cfg,
             client,
-            cache: Mutex::default(),
+            caches: Mutex::default(),
         })
     }
 
@@ -110,13 +114,23 @@ impl ZitadelVerifier {
         serde_json::from_slice(&body).map_err(|e| e.to_string())
     }
 
-    /// Key for `kid` (or the only one when the token has no `kid`).
-    async fn key_for(&self, kid: Option<&str>) -> Result<DecodingKey> {
-        let mut cache = self.cache.lock().await;
+    async fn cache_for(&self, issuer: &str) -> Arc<Mutex<Cache>> {
+        self.caches
+            .lock()
+            .await
+            .entry(issuer.to_string())
+            .or_default()
+            .clone()
+    }
+
+    /// Key of `issuer` for `kid` (or the only one when the token has no `kid`).
+    async fn key_for(&self, issuer: &str, kid: Option<&str>) -> Result<DecodingKey> {
+        let cache = self.cache_for(issuer).await;
+        let mut cache = cache.lock().await;
         if cache.jwks_uri.is_none() {
             let url = format!(
                 "{}/.well-known/openid-configuration",
-                self.cfg.issuer.trim_end_matches('/')
+                issuer.trim_end_matches('/')
             );
             info!("Fetching OIDC config desde {url}");
             let conf = self
@@ -167,13 +181,13 @@ impl ZitadelVerifier {
         DecodingKey::from_jwk(&jwk).map_err(|e| not_authorized("JWK", e))
     }
 
-    /// Verified claims; `audiences` empty = `aud` not checked.
-    async fn claims(&self, token: &str, audiences: &[String]) -> Result<Value> {
+    /// Claims verified against `issuer`; `audiences` empty = `aud` not checked.
+    async fn claims(&self, token: &str, issuer: &str, audiences: &[String]) -> Result<Value> {
         let header = decode_header(token).map_err(|e| invalid(e.kind()))?;
         if !ALGORITHMS.contains(&header.alg) {
             return Err(invalid(&ErrorKind::InvalidAlgorithm));
         }
-        let key = self.key_for(header.kid.as_deref()).await?;
+        let key = self.key_for(issuer, header.kid.as_deref()).await?;
 
         // jsonwebtoken requires every algorithm to match the key family; a mismatched JWKS key fails verification.
         let mut v = Validation::new(header.alg);
@@ -182,7 +196,7 @@ impl ZitadelVerifier {
             .filter(|a| a.family() == header.alg.family())
             .collect();
         v.leeway = 0;
-        v.set_issuer(&[&self.cfg.issuer]);
+        v.set_issuer(&[issuer]);
         if audiences.is_empty() {
             v.validate_aud = false;
         } else {
@@ -206,7 +220,7 @@ impl ZitadelVerifier {
             .filter(|c| !c.is_empty())
             .into_iter()
             .collect();
-        let claims = self.claims(token, &audiences).await?;
+        let claims = self.claims(token, &self.cfg.issuer, &audiences).await?;
 
         let role_claim = format!("urn:zitadel:iam:org:project:{}:roles", self.cfg.project_id);
         if claims[&role_claim].get("admin").is_none() {
@@ -216,7 +230,23 @@ impl ZitadelVerifier {
             subject: claims["sub"].as_str().unwrap_or_default().to_string(),
         })
     }
-    async fn verify_signer(&self, token: &str) -> Result<SignerIdentity> {
+    async fn verify_signer(
+        &self,
+        token: &str,
+        issuer: Option<&SignerIssuer>,
+    ) -> Result<SignerIdentity> {
+        if let Some(entity) = issuer {
+            // The entity's Zitadel only; its audiences are required when it is registered.
+            if entity.issuer.is_empty() || entity.audiences.is_empty() {
+                return Err(DomainError::internal(
+                    "Entidad sin issuer o audiences configurados",
+                ));
+            }
+            let claims = self
+                .claims(token, &entity.issuer, &entity.audiences)
+                .await?;
+            return Ok(signer_from(&claims, &entity.dni_claim));
+        }
         let mut audiences = self.cfg.signer_audiences.clone();
         if audiences.is_empty() && !self.cfg.project_id.is_empty() {
             audiences.push(self.cfg.project_id.clone());
@@ -226,7 +256,7 @@ impl ZitadelVerifier {
                 "Firmantes no configurados: falta ZITADEL_ISSUER o ZITADEL_PROJECT_ID / signer_audiences",
             ));
         }
-        let claims = self.claims(token, &audiences).await?;
+        let claims = self.claims(token, &self.cfg.issuer, &audiences).await?;
         Ok(signer_from(&claims, &self.cfg.dni_claim))
     }
 }
@@ -260,12 +290,17 @@ pub fn signer_from(claims: &Value, dni_claim: &str) -> SignerIdentity {
         dni,
         mfa,
         auth_time: claims["auth_time"].as_i64().map(|t| t * 1_000_000),
+        tenant_id: None,
     }
 }
 
 impl SignerAuthenticator for ZitadelVerifier {
-    fn authenticate<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<SignerIdentity>> {
-        Box::pin(self.verify_signer(token))
+    fn authenticate<'a>(
+        &'a self,
+        token: &'a str,
+        issuer: Option<&'a SignerIssuer>,
+    ) -> BoxFuture<'a, Result<SignerIdentity>> {
+        Box::pin(self.verify_signer(token, issuer))
     }
 }
 

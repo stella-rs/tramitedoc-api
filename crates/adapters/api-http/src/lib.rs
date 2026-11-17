@@ -3,6 +3,7 @@
 mod admin;
 mod admin_logos;
 mod admin_profiles;
+mod admin_tenants;
 mod admin_tests;
 mod certificates;
 mod certificates_admin;
@@ -49,6 +50,7 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
         .route("/api/signatures", post(signing::list_signatures))
         .route("/api/validate", post(signing::validate_document))
         .route("/api/certificates", get(certificates_admin::mine))
+        .route("/api/logos/{kind}", get(admin_logos::own))
         .route(
             "/api/admin/certificates",
             post(certificates_admin::upload).get(certificates_admin::list),
@@ -92,6 +94,16 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
                 .delete(admin_logos::delete),
         )
         .route("/api/admin/audit", get(admin::audit))
+        .route(
+            "/api/admin/tenants",
+            get(admin_tenants::list).post(admin_tenants::create),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}",
+            get(admin_tenants::get)
+                .patch(admin_tenants::update)
+                .delete(admin_tenants::delete),
+        )
         .route("/api/admin/test-templates", get(admin_tests::templates))
         .route(
             "/api/admin/test-templates/{template_id}",
