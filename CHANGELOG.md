@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Entidades con su propio Zitadel** (`/api/admin/tenants*`, esquema `0008`): cada entidad registra
+  `issuer`, `audiences` y `dni_claim`; sus API keys y certificados del servidor le pertenecen
+  (`tenant_id`). El `X-Signer-Token` se valida solo con el Zitadel de la entidad de la key (JWKS en
+  caché por issuer) y cada usuario solo ve y usa los certificados de su entidad. Entidad desactivada:
+  sus sistemas no firman con usuario. Keys y certificados sin entidad siguen con `zitadel.issuer`.
+  CLI `create-key --tenant`.
+- **`GET /api/logos/{kind}`** (API key): cada sistema lee el PNG de **su propio** logo
+  (`Content-Type: image/png`, `ETag` = sha256; 404 si no lo tiene), para los clientes que estampan
+  del lado del usuario (Firma Perú, agente local). El SGD ya no guarda logos ni certificados.
 - **Step-up al firmar con certificados del servidor** (RFC 9470): sin segundo factor o con login
   antiguo, `POST /api/sign` responde 403 con `code` (`mfa_required` / `reauth_required`) y
   `WWW-Authenticate: Bearer error="insufficient_user_authentication", …, max_age=<s>`.

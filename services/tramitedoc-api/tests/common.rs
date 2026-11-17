@@ -7,7 +7,7 @@ use std::sync::Arc;
 use api_application::ServerUseCases;
 use api_application::memory::{
     MemoryAudit, MemoryCertificates, MemoryKeys, MemoryLogos, MemoryProfiles, MemorySessions,
-    StaticSigners,
+    MemoryTenants, StaticSigners,
 };
 use api_domain::{Admin, AdminAuthenticator, SignerIdentity};
 use td_domain::model::{MachineInfo, TrustedIssuers};
@@ -157,6 +157,7 @@ pub fn test_signers() -> StaticSigners {
         dni: dni.into(),
         mfa: true,
         auth_time: Some(now),
+        tenant_id: None,
     };
     let no_2fa = SignerIdentity {
         mfa: false,
@@ -182,6 +183,7 @@ pub fn test_signers() -> StaticSigners {
         .into_iter()
         .map(|(t, u)| (t.to_string(), u))
         .collect(),
+        issuers: Default::default(),
     }
 }
 
@@ -191,6 +193,7 @@ pub fn test_server(keys: Arc<MemoryKeys>) -> ServerUseCases {
     let deps = ApiDeps {
         audit: Arc::new(MemoryAudit::new(keys.clone())),
         keys,
+        tenants: Arc::new(MemoryTenants::default()),
         profiles: Arc::new(MemoryProfiles::default()),
         logos: Arc::new(MemoryLogos::default()),
         admins: Arc::new(FakeAdmins),

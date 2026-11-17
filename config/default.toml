@@ -33,7 +33,9 @@ master_key = ""
 max_auth_age_secs = 3600
 
 [zitadel]
-# OIDC issuer, e.g. "https://auth.example.gob.pe"; required for administration and signer tokens.
+# Central Zitadel (the general administrator's): console/admin tokens, and signer tokens of keys without an
+# entity. Each entity's own Zitadel is registered with /api/admin/tenants, not here.
+# OIDC issuer, e.g. "https://auth.example.gob.pe".
 issuer = ""
 client_id = ""
 # Required for administration: without it /api/admin/* and AdminService stay closed.

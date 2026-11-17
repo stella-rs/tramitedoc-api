@@ -102,6 +102,9 @@ y registra en la auditoría quién firmó (`sub`, nombre, correo, DNI y si entr�
 - El DNI sale de los metadatos del usuario (`urn:zitadel:iam:user:metadata`, clave
   `zitadel.dni_claim`, por defecto `dni`; el sistema pide el scope `urn:zitadel:iam:user:metadata`)
   o de un claim con ese nombre.
+- **Con entidades** ([Entidades](#entidades-2x)): si la key pertenece a una entidad, el token se
+  valida **solo** con el Zitadel de esa entidad (su `issuer`, sus `audiences` y su `dni_claim`); el
+  `zitadel.*` global queda para la consola de administración y las keys sin entidad.
 - Una key creada con `require_signer: true` rechaza (401) toda firma sin `X-Signer-Token`.
 - Los sistemas **sin Zitadel** (login propio) no mandan la cabecera: firman con el agente en la PC
   del usuario (certificados de la máquina o DNIe) como siempre, o con su key si no la exige.
@@ -660,7 +663,75 @@ Formato de un logo:
 | `PUT /api/admin/keys/{key_id}/logos/{kind}`   | Body `{"png_base64": "…"}` (también `data:image/png;base64,…`). `200` el logo.  |
 | `DELETE /api/admin/keys/{key_id}/logos/{kind}`| `204`; `404 Logo no encontrado`.                                                |
 
+Cada sistema también puede leer **sus propios** logos con su API key, para los clientes que estampan
+del lado del usuario (p. ej. Firma Perú):
+
+| Método y ruta           | Auth    | Respuesta                                                                        |
+| ----------------------- | ------- | -------------------------------------------------------------------------------- |
+| `GET /api/logos/{kind}` | sistema | `200` el PNG (`Content-Type: image/png`, `ETag` = sha256); `404`; tipo inválido 400. |
+
 Tabla `system_logos` (esquema `0007`); se borran con la key.
+
+---
+
+## Entidades (2.x)
+
+El mismo tramitedoc sirve a varias entidades (cada SGD y los sistemas que solo firman), y **cada
+entidad tiene su propio Zitadel**. Una entidad registra ese Zitadel; sus sistemas (API keys) y sus
+certificados del servidor le pertenecen:
+
+```
+entidad ── issuer, audiences, dni_claim
+  ├── sistemas (API keys) ── logos, perfiles, dominios
+  └── certificados .pfx   ── solo para usuarios de esa entidad
+```
+
+- **El token del usuario se valida con el Zitadel de la entidad de la key** (discovery y JWKS en
+  caché por issuer). Un token de otra entidad (o del Zitadel global) responde 401, aunque tenga el
+  mismo `sub` o DNI.
+- **Certificados aislados**: un usuario solo ve (`GET /api/certificates`) y usa los certificados de
+  su entidad; los de otra responden 403 `El certificado no pertenece al usuario`.
+- **Entidad desactivada** (`is_active: false`): sus sistemas no pueden firmar con usuario (403).
+- **Compatibilidad**: las keys y certificados sin entidad (`tenant_id` ausente) siguen con el
+  `zitadel.issuer` global, como antes. La consola de administración usa siempre el Zitadel global
+  (el del administrador general).
+- En el Zitadel de la entidad: una app para el sistema (su client id va en `audiences`) y, en cada
+  usuario, el metadato del DNI (`dni_claim`, por defecto `dni`).
+
+Requieren el JWT de administrador. `{tenant_ref}` acepta el UUID o el slug.
+
+| Método y ruta | Cuerpo / respuesta |
+| --- | --- |
+| `POST /api/admin/tenants` | `{"name", "issuer", "audiences": [..], "dni_claim"?}` → 201 la entidad |
+| `GET /api/admin/tenants` | `{"tenants": [..], "total"}`, por nombre |
+| `GET /api/admin/tenants/{tenant_ref}` | la entidad; 404 |
+| `PATCH /api/admin/tenants/{tenant_ref}` | `name`, `issuer`, `audiences`, `dni_claim`, `is_active` |
+| `DELETE /api/admin/tenants/{tenant_ref}` | 204; 409 si todavía tiene sistemas o certificados |
+
+```json
+{
+  "id": "…", "slug": "…", "name": "GORE Ayacucho",
+  "issuer": "https://auth.regionayacucho.gob.pe", "audiences": ["<client id del SGD>"],
+  "dni_claim": "dni", "is_active": true,
+  "created_at": "…", "updated_at": "…"
+}
+```
+
+Validación (422): `issuer` `https://` (http solo para `localhost`; se guarda sin barra final),
+`audiences` con al menos un valor (sin audiencia cualquier app de ese Zitadel podría firmar) y
+`name` único (409).
+
+Asignación:
+
+- **Keys**: `tenant_id` (UUID o slug) en `POST /api/admin/keys` y `PATCH /api/admin/keys/{id}`
+  (`null` la desvincula); `GET /api/admin/keys?tenant_id=…` filtra. CLI:
+  `create-key --name SGD --require-signer --tenant <slug>`. Las respuestas traen `tenant_id`
+  (UUID) solo si la key tiene entidad.
+- **Certificados**: `tenant_id` en `POST` y `PATCH /api/admin/certificates…` (`null` = Zitadel
+  global); `GET /api/admin/certificates?tenant_id=…` filtra.
+
+Tabla `tenants` y columnas `tenant_id` en `api_keys` y `server_certificates` (esquema `0008`, con
+`ON DELETE RESTRICT`).
 
 ---
 
@@ -713,13 +784,13 @@ permite y queda en el log).
 
 | Método | Ruta | Quién | Qué |
 | --- | --- | --- | --- |
-| `POST` | `/api/admin/certificates` | admin | `{"name", "pfx": "<base64>", "password", "allowed_subjects": []}` → 201 |
-| `GET` | `/api/admin/certificates` | admin | `{"certificates": [...], "total"}` |
-| `GET`/`PATCH`/`DELETE` | `/api/admin/certificates/{id}` | admin | `PATCH`: `name`, `allowed_subjects`, `is_active` |
+| `POST` | `/api/admin/certificates` | admin | `{"name", "pfx": "<base64>", "password", "allowed_subjects": [], "tenant_id"?}` → 201 |
+| `GET` | `/api/admin/certificates` | admin | `{"certificates": [...], "total"}`; `?tenant_id=` filtra por [entidad](#entidades-2x) |
+| `GET`/`PATCH`/`DELETE` | `/api/admin/certificates/{id}` | admin | `PATCH`: `name`, `allowed_subjects`, `is_active`, `tenant_id` |
 | `GET` | `/api/certificates` | sistema + `X-Signer-Token` | Certificados que ese usuario puede usar |
 
-La respuesta nunca incluye el `.pfx` ni la contraseña. Un usuario puede usar un certificado si su
-**DNI es el del certificado** o si su `sub` de Zitadel está en `allowed_subjects` (p. ej. un
+La respuesta nunca incluye el `.pfx` ni la contraseña. Un usuario puede usar un certificado si es de
+**su misma entidad** y su **DNI es el del certificado** o si su `sub` de Zitadel está en `allowed_subjects` (p. ej. un
 certificado institucional).
 
 Para firmar, el sistema llama a `POST /api/sign` con `"certificate_id": "<uuid>"` (sin `pfx_url`) y

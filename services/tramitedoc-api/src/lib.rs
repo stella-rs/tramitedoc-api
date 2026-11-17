@@ -11,6 +11,7 @@ use api_application::ServerUseCases;
 use api_domain::{
     AdminAuthenticator, ApiKeyRepository, AuditLog, SecretBox, ServerCertificateRepository,
     SignSessionStore, SignerAuthenticator, SigningProfileRepository, SystemLogoRepository,
+    TenantRepository,
 };
 use td_application::{
     CertificateUseCases, SigningConfig, SigningUseCases, Storage, ValidationUseCases,
@@ -27,6 +28,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Ports replaceable in tests.
 pub struct ApiDeps {
     pub keys: Arc<dyn ApiKeyRepository>,
+    pub tenants: Arc<dyn TenantRepository>,
     pub audit: Arc<dyn AuditLog>,
     pub profiles: Arc<dyn SigningProfileRepository>,
     pub logos: Arc<dyn SystemLogoRepository>,
@@ -102,6 +104,7 @@ pub fn use_cases(settings: &Settings, deps: ApiDeps, agent_version: &str) -> Ser
     };
     ServerUseCases {
         keys: deps.keys,
+        tenants: deps.tenants,
         audit: deps.audit,
         profiles: deps.profiles,
         logos: deps.logos,

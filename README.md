@@ -39,7 +39,11 @@ make docker      # imagen (lee tramitedoc-agent con GITHUB_TOKEN o gh auth)
 ```
 
 CLI, igual que la 1.x: `tramitedoc-api [serve | migrate | create-key --name NOMBRE
-[--check-domains] [--expires-at ISO8601] | list-keys | --version]`.
+[--check-domains] [--require-signer] [--expires-at ISO8601] [--tenant SLUG] | list-keys | --version]`.
+
+**Multi-entidad**: cada entidad registra su propio Zitadel (`/api/admin/tenants`); sus sistemas y
+certificados le pertenecen y solo aceptan tokens de ese Zitadel
+([`docs/api-rest.md`](docs/api-rest.md#entidades-2x)).
 
 ### Configuración
 

@@ -62,6 +62,7 @@ fn server_use_cases(
     };
     let deps = ApiDeps {
         keys: db.clone(),
+        tenants: db.clone(),
         audit: db.clone(),
         certificates: db.clone(),
         vault,
@@ -177,6 +178,7 @@ async fn run(cmd: Command, settings: Settings) -> Result<(), String> {
             check_domains,
             require_signer,
             expires_at,
+            tenant,
         } => {
             let expires_at = match expires_at {
                 None => None,
@@ -187,7 +189,13 @@ async fn run(cmd: Command, settings: Settings) -> Result<(), String> {
             };
             let server = server_use_cases(&settings, db, Arc::new(DisabledSessions))?;
             let (raw, _) = server
-                .create_key(&name, check_domains, require_signer, expires_at)
+                .create_key(
+                    &name,
+                    check_domains,
+                    require_signer,
+                    expires_at,
+                    tenant.as_deref(),
+                )
                 .await
                 .map_err(|e| e.to_string())?;
             println!("\nAPI Key creada para '{name}':\n  {raw}");
