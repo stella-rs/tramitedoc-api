@@ -7,6 +7,7 @@ mod certificates;
 mod logos;
 mod sessions;
 mod signer;
+mod tenants;
 
 pub use certificates::{
     NewServerCertificate, SecretBox, ServerCertificate, ServerCertificateRepository,
@@ -17,6 +18,7 @@ pub use logos::{
 };
 pub use sessions::{SessionOptions, SessionStatus, SignSession, SignSessionStore};
 pub use signer::{SignerAuthenticator, SignerIdentity, StepUpReason, StepUpRequired};
+pub use tenants::{NewTenant, SignerIssuer, Tenant, TenantRepository, TenantUpdate};
 
 /// Microseconds since the epoch (UTC).
 pub type Micros = i64;
@@ -32,6 +34,9 @@ pub struct ApiKey {
     pub check_domains: bool,
     /// Every signature must carry a Zitadel-verified user (`X-Signer-Token`).
     pub require_signer: bool,
+    /// Entity the system belongs to: its users' tokens are validated with that entity's Zitadel.
+    /// `None` = legacy key, validated with the global `zitadel.issuer`.
+    pub tenant_id: Option<String>,
     pub created_at: Micros,
     pub last_used_at: Option<Micros>,
     /// `None` means no expiration.
@@ -54,6 +59,7 @@ pub struct NewApiKey {
     pub key_hash: String,
     pub check_domains: bool,
     pub require_signer: bool,
+    pub tenant_id: Option<String>,
     pub expires_at: Option<Micros>,
 }
 
@@ -65,6 +71,8 @@ pub struct ApiKeyUpdate {
     pub require_signer: Option<bool>,
     /// `Some(None)` removes the expiration.
     pub expires_at: Option<Option<Micros>>,
+    /// `Some(None)` detaches the key from its entity.
+    pub tenant_id: Option<Option<String>>,
 }
 
 impl ApiKeyUpdate {
@@ -73,6 +81,7 @@ impl ApiKeyUpdate {
             && self.check_domains.is_none()
             && self.require_signer.is_none()
             && self.expires_at.is_none()
+            && self.tenant_id.is_none()
     }
 }
 

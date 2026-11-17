@@ -1,6 +1,6 @@
 //! Who signs: the end user behind a system, verified by Zitadel (`X-Signer-Token`).
 
-use crate::{BoxFuture, Micros, Result};
+use crate::{BoxFuture, Micros, Result, SignerIssuer};
 
 /// End user verified from a Zitadel token.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -15,11 +15,18 @@ pub struct SignerIdentity {
     pub mfa: bool,
     /// Login time (`auth_time`), epoch µs.
     pub auth_time: Option<Micros>,
+    /// Entity whose Zitadel issued the token; `None` = the global issuer.
+    pub tenant_id: Option<String>,
 }
 
 /// Verifies a signer token: Unauthenticated when invalid, Internal when signer auth is not configured.
+/// `issuer` = the entity's Zitadel the token must come from; `None` = the global configuration.
 pub trait SignerAuthenticator: Send + Sync {
-    fn authenticate<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<SignerIdentity>>;
+    fn authenticate<'a>(
+        &'a self,
+        token: &'a str,
+        issuer: Option<&'a SignerIssuer>,
+    ) -> BoxFuture<'a, Result<SignerIdentity>>;
 }
 
 /// What the user's session lacks to sign with a server certificate (RFC 9470 step-up).

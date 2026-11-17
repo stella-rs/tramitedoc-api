@@ -121,6 +121,12 @@ impl ServerUseCases {
         Ok(logo)
     }
 
+    /// The calling system's own logo of `kind` (API key auth, read-only); NotFound when it has none.
+    pub async fn own_logo(&self, key: &ApiKey, kind: &str) -> Result<(SystemLogo, Vec<u8>)> {
+        let kind = check_logo_kind(kind)?;
+        self.logos.get(&key.id, kind).await?.ok_or_else(not_found)
+    }
+
     pub async fn delete_logo(&self, key_ref: &str, kind: &str) -> Result<()> {
         let kind = check_logo_kind(kind)?;
         let key = self.logo_key(key_ref).await?;

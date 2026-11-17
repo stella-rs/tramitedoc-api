@@ -24,6 +24,8 @@ pub struct UploadCertificate {
     pub pfx: Vec<u8>,
     pub password: String,
     pub allowed_subjects: Vec<String>,
+    /// Entity (UUID or slug) whose users may use it; `None` = users of the global issuer.
+    pub tenant: Option<String>,
 }
 
 fn not_found() -> DomainError {
@@ -94,6 +96,7 @@ impl ServerUseCases {
         if req.name.trim().is_empty() {
             return Err(DomainError::invalid("name es requerido"));
         }
+        let tenant_id = self.tenant_id_of(req.tenant.as_deref()).await?;
         let signer = self
             .pkcs12
             .open(&req.pfx, &req.password)
@@ -110,13 +113,22 @@ impl ServerUseCases {
                 not_before: leaf.not_before() * 1_000_000,
                 not_after: leaf.not_after() * 1_000_000,
                 allowed_subjects: clean(req.allowed_subjects),
+                tenant_id,
                 sealed,
             })
             .await
     }
 
-    pub async fn list_certificates(&self) -> Result<Vec<ServerCertificate>> {
-        self.certificates.list().await
+    /// Every certificate, or only those of an entity (UUID or slug).
+    pub async fn list_certificates(&self, tenant: Option<&str>) -> Result<Vec<ServerCertificate>> {
+        let all = self.certificates.list().await?;
+        match self.tenant_id_of(tenant).await? {
+            Some(id) => Ok(all
+                .into_iter()
+                .filter(|c| c.tenant_id.as_deref() == Some(id.as_str()))
+                .collect()),
+            None => Ok(all),
+        }
     }
 
     pub async fn get_certificate(&self, id: &str) -> Result<ServerCertificate> {
@@ -133,6 +145,9 @@ impl ServerUseCases {
     ) -> Result<ServerCertificate> {
         self.get_certificate(id).await?;
         update.allowed_subjects = update.allowed_subjects.map(clean);
+        if let Some(Some(reference)) = &update.tenant_id {
+            update.tenant_id = Some(self.tenant_id_of(Some(reference)).await?);
+        }
         if update.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
             return Err(DomainError::invalid("name no puede estar vacío"));
         }
@@ -157,7 +172,7 @@ impl ServerUseCases {
             .list()
             .await?
             .into_iter()
-            .filter(|c| c.is_active && c.usable_by(&signer.subject, &signer.dni))
+            .filter(|c| c.is_active && c.usable_by(signer))
             .collect())
     }
 
@@ -198,7 +213,7 @@ impl ServerUseCases {
         if !cert.is_active {
             return Err(DomainError::forbidden("El certificado está desactivado").into());
         }
-        if !cert.usable_by(&signer.subject, &signer.dni) {
+        if !cert.usable_by(signer) {
             return Err(DomainError::forbidden("El certificado no pertenece al usuario").into());
         }
         let sealed = self

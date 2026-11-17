@@ -16,17 +16,22 @@ pub struct ServerCertificate {
     pub not_after: Micros,
     /// Zitadel `sub`s also allowed (e.g. an institutional certificate without the user's DNI).
     pub allowed_subjects: Vec<String>,
+    /// Entity whose users may use it; `None` = users of the global issuer (legacy).
+    pub tenant_id: Option<String>,
     pub is_active: bool,
     pub created_at: Micros,
     pub last_used_at: Option<Micros>,
 }
 
 impl ServerCertificate {
-    /// The owner (same DNI) or an explicitly allowed user.
-    pub fn usable_by(&self, subject: &str, dni: &str) -> bool {
-        let dni = dni.trim();
+    /// A user of the same entity who owns it (same DNI) or is explicitly allowed.
+    pub fn usable_by(&self, signer: &crate::SignerIdentity) -> bool {
+        if self.tenant_id != signer.tenant_id {
+            return false;
+        }
+        let dni = signer.dni.trim();
         (!self.dni.is_empty() && !dni.is_empty() && self.dni == dni)
-            || self.allowed_subjects.iter().any(|s| s == subject)
+            || self.allowed_subjects.contains(&signer.subject)
     }
 }
 
@@ -40,6 +45,7 @@ pub struct NewServerCertificate {
     pub not_before: Micros,
     pub not_after: Micros,
     pub allowed_subjects: Vec<String>,
+    pub tenant_id: Option<String>,
     /// `.pfx` and its password, encrypted with the master key ([`SecretBox`]).
     pub sealed: Vec<u8>,
 }
@@ -49,6 +55,8 @@ pub struct ServerCertificateUpdate {
     pub name: Option<String>,
     pub allowed_subjects: Option<Vec<String>>,
     pub is_active: Option<bool>,
+    /// `Some(None)` = users of the global issuer.
+    pub tenant_id: Option<Option<String>>,
 }
 
 /// Server certificates (implemented by `api-postgres`).

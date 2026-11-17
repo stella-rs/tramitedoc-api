@@ -5,6 +5,7 @@ use std::sync::Arc;
 use api_domain::{
     AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SecretBox, ServerCertificateRepository,
     SignSessionStore, SignerAuthenticator, SigningProfileRepository, SystemLogoRepository,
+    TenantRepository,
 };
 use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
@@ -19,6 +20,7 @@ mod profiles;
 mod receipts;
 mod server_certs;
 mod sessions;
+mod tenants;
 mod test_sign;
 
 pub use client::{SignContext, SignError};
@@ -36,6 +38,7 @@ pub use profiles::{
 pub use receipts::{DeclaredUser, ReceiptCheck};
 pub use server_certs::UploadCertificate;
 pub use sessions::{NewSession, SESSION_TICKET_PREFIX, SessionTicket};
+pub use tenants::normalize_issuer;
 pub use test_sign::{TEST_REASON, TestInput, TestRun};
 
 /// Source of a document on the server.
@@ -80,6 +83,8 @@ pub struct PfxDetails {
 #[derive(Clone)]
 pub struct ServerUseCases {
     pub keys: Arc<dyn ApiKeyRepository>,
+    /// Entities, each with its own Zitadel for its users.
+    pub tenants: Arc<dyn TenantRepository>,
     pub audit: Arc<dyn AuditLog>,
     /// Signing profiles that admins manage and keys reference when signing.
     pub profiles: Arc<dyn SigningProfileRepository>,

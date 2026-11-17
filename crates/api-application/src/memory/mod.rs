@@ -11,10 +11,12 @@ use td_domain::ports::BoxFuture;
 mod certificates;
 mod logos;
 mod sessions;
+mod tenants;
 
 pub use certificates::MemoryCertificates;
 pub use logos::MemoryLogos;
 pub use sessions::{DisabledSessions, MemorySessions, StaticSigners};
+pub use tenants::MemoryTenants;
 
 pub(crate) fn now() -> Micros {
     SystemTime::now()
@@ -75,6 +77,7 @@ impl ApiKeyRepository for MemoryKeys {
             is_active: true,
             check_domains: new.check_domains,
             require_signer: new.require_signer,
+            tenant_id: new.tenant_id,
             created_at: now(),
             last_used_at: None,
             expires_at: new.expires_at,
@@ -129,6 +132,9 @@ impl ApiKeyRepository for MemoryKeys {
                 }
                 if let Some(e) = u.expires_at {
                     r.key.expires_at = e;
+                }
+                if let Some(t) = &u.tenant_id {
+                    r.key.tenant_id = t.clone();
                 }
             }
         }

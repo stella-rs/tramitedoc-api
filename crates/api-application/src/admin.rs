@@ -20,7 +20,9 @@ impl ServerUseCases {
         check_domains: bool,
         require_signer: bool,
         expires_at: Option<Micros>,
+        tenant: Option<&str>,
     ) -> Result<(String, ApiKey)> {
+        let tenant_id = self.tenant_id_of(tenant).await?;
         let raw = generate_key(self.random.as_ref())?;
         let key = self
             .keys
@@ -30,6 +32,7 @@ impl ServerUseCases {
                 key_hash: hash_key(&raw),
                 check_domains,
                 require_signer,
+                tenant_id,
                 expires_at,
             })
             .await?;
@@ -70,8 +73,14 @@ impl ServerUseCases {
         Ok((key, domains))
     }
 
+    /// `update.tenant_id` may hold an entity UUID or slug; it is resolved to the id.
     pub async fn update_key(&self, id: &str, update: &ApiKeyUpdate) -> Result<ApiKey> {
         let key = self.key_or_404(id).await?;
+        let mut resolved = update.clone();
+        if let Some(Some(reference)) = &update.tenant_id {
+            resolved.tenant_id = Some(self.tenant_id_of(Some(reference)).await?);
+        }
+        let update = &resolved;
         if !key.is_active {
             return Err(DomainError::conflict(
                 "No se puede modificar una key revocada",

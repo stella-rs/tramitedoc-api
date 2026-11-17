@@ -75,18 +75,26 @@ impl SignSessionStore for MemorySessions {
 #[derive(Default)]
 pub struct StaticSigners {
     pub users: HashMap<String, SignerIdentity>,
+    /// Token → issuer that "signed" it; tokens not listed come from the global issuer.
+    pub issuers: HashMap<String, String>,
 }
 
 impl SignerAuthenticator for StaticSigners {
-    fn authenticate<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<SignerIdentity>> {
+    fn authenticate<'a>(
+        &'a self,
+        token: &'a str,
+        issuer: Option<&'a SignerIssuer>,
+    ) -> BoxFuture<'a, Result<SignerIdentity>> {
+        let invalid = || td_domain::DomainError::unauthenticated("Token de firmante inválido");
         ready(if self.users.is_empty() {
             Err(td_domain::DomainError::internal(
                 "Firmantes no configurados (ZITADEL_PROJECT_ID)",
             ))
+        } else if self.issuers.get(token).map(String::as_str) != issuer.map(|i| i.issuer.as_str()) {
+            // Like Zitadel: a token only validates against the issuer that minted it.
+            Err(invalid())
         } else {
-            self.users.get(token).cloned().ok_or_else(|| {
-                td_domain::DomainError::unauthenticated("Token de firmante inválido")
-            })
+            self.users.get(token).cloned().ok_or_else(invalid)
         })
     }
 }

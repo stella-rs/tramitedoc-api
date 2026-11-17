@@ -81,7 +81,13 @@ impl ServerUseCases {
         token: Option<&str>,
     ) -> Result<Option<SignerIdentity>> {
         match token.map(str::trim).filter(|t| !t.is_empty()) {
-            Some(t) => Ok(Some(self.signers.authenticate(t).await?)),
+            Some(t) => {
+                // Only the Zitadel of the key's entity: another entity's tokens never reach its certificates.
+                let issuer = self.signer_issuer_for(key).await?;
+                let mut signer = self.signers.authenticate(t, issuer.as_ref()).await?;
+                signer.tenant_id = key.tenant_id.clone();
+                Ok(Some(signer))
+            }
             None if key.require_signer => Err(DomainError::unauthenticated(
                 "Este sistema requiere el usuario firmante (X-Signer-Token de Zitadel)",
             )),
