@@ -35,7 +35,7 @@ services:
   tramitedoc-api:
     build:
       context: .
-      dockerfile: docker/Dockerfile
+      dockerfile: Dockerfile
       secrets:
         - github_token
     container_name: tramitedoc-api

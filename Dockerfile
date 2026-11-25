@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# REST + gRPC on :8000. Build: docker build --secret id=github_token,env=GITHUB_TOKEN -f docker/Dockerfile -t tramitedoc-api .
+# REST + gRPC on :8000. Build: docker build --secret id=github_token,env=GITHUB_TOKEN -t tramitedoc-api .
 
 FROM rust:1-slim-bookworm AS build
 RUN apt-get update \

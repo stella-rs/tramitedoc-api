@@ -6,7 +6,7 @@ on:
     tags: ["v[2-9].*"]
   pull_request:
     paths:
-      - "docker/**"
+      - "Dockerfile"
       - "config/**"
       - ".github/workflows/release.yml"
 
@@ -46,7 +46,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: docker/Dockerfile
+          file: Dockerfile
           secrets: |
             github_token=${{ secrets.AGENT_REPO_TOKEN }}
           push: ${{ steps.version.outputs.publish == 'true' }}

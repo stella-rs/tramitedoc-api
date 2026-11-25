@@ -25,7 +25,7 @@ build:
 	cargo build --release --locked -p tramitedoc-api
 
 docker:
-	GITHUB_TOKEN=$${GITHUB_TOKEN:-$$(gh auth token)} docker build --secret id=github_token,env=GITHUB_TOKEN -f docker/Dockerfile -t $(IMAGE):$(VERSION) .
+	GITHUB_TOKEN=$${GITHUB_TOKEN:-$$(gh auth token)} docker build --secret id=github_token,env=GITHUB_TOKEN -t $(IMAGE):$(VERSION) .
 
 # Quality (same as CI)
 check: fmt lint test

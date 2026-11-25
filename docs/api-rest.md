@@ -26,7 +26,7 @@ GITHUB_TOKEN=$(gh auth token) docker compose up -d --build   # el token lee el m
 
 Sin Docker: `make setup` una vez y luego `make dev` (PostgreSQL en Docker y el servidor; lee `.env` y `config/`).
 
-Producción: la imagen `ghcr.io/<owner>/tramitedoc-api:<versión>` (`docker/Dockerfile`). Al
+Producción: la imagen `ghcr.io/<owner>/tramitedoc-api:<versión>` (`Dockerfile`). Al
 iniciar aplica el esquema pendiente (`TRAMITEDOC_AUTO_MIGRATE=false` para desactivarlo). gRPC
 necesita HTTP/2: detrás de un proxy, este tiene que hablar HTTP/2 (h2c) con el backend.
 
