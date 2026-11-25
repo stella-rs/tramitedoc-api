@@ -11,7 +11,7 @@ use api_application::ServerUseCases;
 use api_domain::{
     AdminAuthenticator, ApiKeyRepository, AuditLog, SecretBox, ServerCertificateRepository,
     SignSessionStore, SignerAuthenticator, SigningProfileRepository, SystemLogoRepository,
-    TenantRepository,
+    TenantLogoRepository, TenantRepository, TenantSampleRepository,
 };
 use td_application::{
     CertificateUseCases, SigningConfig, SigningUseCases, Storage, ValidationUseCases,
@@ -32,6 +32,8 @@ pub struct ApiDeps {
     pub audit: Arc<dyn AuditLog>,
     pub profiles: Arc<dyn SigningProfileRepository>,
     pub logos: Arc<dyn SystemLogoRepository>,
+    pub tenant_logos: Arc<dyn TenantLogoRepository>,
+    pub samples: Arc<dyn TenantSampleRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
     pub signers: Arc<dyn SignerAuthenticator>,
     pub sessions: Arc<dyn SignSessionStore>,
@@ -108,6 +110,8 @@ pub fn use_cases(settings: &Settings, deps: ApiDeps, agent_version: &str) -> Ser
         audit: deps.audit,
         profiles: deps.profiles,
         logos: deps.logos,
+        tenant_logos: deps.tenant_logos,
+        samples: deps.samples,
         admins: deps.admins,
         signers: deps.signers,
         sessions: deps.sessions,

@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use api_application::ServerUseCases;
 use api_application::memory::{
-    MemoryAudit, MemoryCertificates, MemoryKeys, MemoryLogos, MemoryProfiles, MemorySessions,
-    MemoryTenants, StaticSigners,
+    MemoryAudit, MemoryCertificates, MemoryKeys, MemoryLogos, MemoryProfiles, MemorySamples,
+    MemorySessions, MemoryTenantLogos, MemoryTenants, StaticSigners,
 };
 use api_domain::{Admin, AdminAuthenticator, SignerIdentity};
 use td_domain::model::{MachineInfo, TrustedIssuers};
@@ -196,6 +196,8 @@ pub fn test_server(keys: Arc<MemoryKeys>) -> ServerUseCases {
         tenants: Arc::new(MemoryTenants::default()),
         profiles: Arc::new(MemoryProfiles::default()),
         logos: Arc::new(MemoryLogos::default()),
+        tenant_logos: Arc::new(MemoryTenantLogos::default()),
+        samples: Arc::new(MemorySamples::default()),
         admins: Arc::new(FakeAdmins),
         signers: Arc::new(test_signers()),
         sessions: Arc::new(MemorySessions::default()),

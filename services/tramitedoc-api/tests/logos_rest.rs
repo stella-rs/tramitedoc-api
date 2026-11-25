@@ -119,7 +119,7 @@ async fn logo_crud_and_validation() {
     assert_eq!(s, 403);
 
     let (s, v) = c.admin(Method::GET, &base, None).await;
-    assert_eq!((s, v), (200, json!({"logos": []})));
+    assert_eq!((s, v), (200, json!({"logos": [], "tenant_logos": []})));
 
     // Upload: metadata back, fields in contract order.
     let firma = png_of(30, 12);
