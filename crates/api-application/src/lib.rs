@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use api_domain::{
     AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SecretBox, ServerCertificateRepository,
-    SgdStatusRepository, SignSessionStore, SignerAuthenticator, SigningProfileRepository,
-    SystemLogoRepository, TenantLogoRepository, TenantRepository, TenantSampleRepository,
+    SgdStatusRepository, SgdTemplateRepository, SignSessionStore, SignerAuthenticator,
+    SigningProfileRepository, SystemLogoRepository, TenantLogoRepository, TenantRepository,
+    TenantSampleRepository,
 };
 use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
@@ -23,6 +24,7 @@ mod samples;
 mod server_certs;
 mod sessions;
 mod sgd;
+mod sgd_templates;
 mod tenant_logos;
 mod tenants;
 mod test_sign;
@@ -47,6 +49,11 @@ pub use sessions::{NewSession, SESSION_TICKET_PREFIX, SessionTicket};
 pub use sgd::{
     CertificateCounts, LogoSource, MAX_SGD_CHECKS_BYTES, SGD_NO_TENANT, SgdCertificate, SgdReport,
     SgdSync, SgdSystem,
+};
+pub use sgd_templates::{
+    CatalogSync, DocumentTypeView, DocumentTypes, MAX_SGD_TYPES, MAX_TEMPLATE_BYTES,
+    SgdTemplateInfo, SgdTypeInput, TEMPLATE_EXISTS, TYPE_NOT_IN_CATALOG, TypeGuide,
+    check_doc_type_code, in_sync, validate_docx,
 };
 pub use tenants::normalize_issuer;
 pub use test_sign::{
@@ -108,6 +115,8 @@ pub struct ServerUseCases {
     pub samples: Arc<dyn TenantSampleRepository>,
     /// Last status each entity's SGD reported (one per system key).
     pub sgd: Arc<dyn SgdStatusRepository>,
+    /// Each entity's SGD document-type catalog and the DOCX templates tramitedoc keeps for it.
+    pub sgd_templates: Arc<dyn SgdTemplateRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
     /// End users behind a system (`X-Signer-Token`).
     pub signers: Arc<dyn SignerAuthenticator>,
@@ -142,6 +151,8 @@ mod asset_tests;
 mod console_tests;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod sgd_template_tests;
 #[cfg(test)]
 mod sgd_tests;
 #[cfg(test)]

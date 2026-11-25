@@ -152,6 +152,7 @@ pub(crate) fn server() -> ServerUseCases {
         tenant_logos: Arc::new(MemoryTenantLogos::default()),
         samples: Arc::new(MemorySamples::default()),
         sgd: Arc::new(MemorySgdStatus::default()),
+        sgd_templates: Arc::new(MemorySgdTemplates::default()),
         admins: fake.clone(),
         signers: Arc::new(StaticSigners::default()),
         sessions: Arc::new(DisabledSessions),
@@ -246,7 +247,11 @@ pub(crate) async fn cert(
         .unwrap()
 }
 
-fn sample(name: &str, profile: Option<&SigningProfile>, style: Option<&str>) -> NewSample {
+pub(crate) fn sample(
+    name: &str,
+    profile: Option<&SigningProfile>,
+    style: Option<&str>,
+) -> NewSample {
     NewSample {
         name: name.into(),
         description: "Oficio del SGD".into(),
@@ -254,6 +259,7 @@ fn sample(name: &str, profile: Option<&SigningProfile>, style: Option<&str>) -> 
         filename: None,
         profile_id: profile.map(|p| p.id.clone()),
         stamp_style: style.map(Into::into),
+        doc_type_code: None,
     }
 }
 

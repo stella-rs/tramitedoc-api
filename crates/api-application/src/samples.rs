@@ -26,6 +26,8 @@ pub struct NewSample {
     pub filename: Option<String>,
     pub profile_id: Option<String>,
     pub stamp_style: Option<String>,
+    /// SGD document type this PDF previews (must be in the catalog, one sample per type).
+    pub doc_type_code: Option<String>,
 }
 
 /// A parseable PDF within [`MAX_SAMPLE_BYTES`]; returns its page count.
@@ -152,6 +154,9 @@ impl ServerUseCases {
                     .clean_profile(&tenant, new.profile_id.as_deref())
                     .await?,
                 stamp_style: clean_style(new.stamp_style.as_deref())?,
+                doc_type_code: self
+                    .clean_doc_type(&tenant.id, new.doc_type_code.as_deref(), "")
+                    .await?,
             })
             .await?;
         info!(
@@ -161,7 +166,7 @@ impl ServerUseCases {
         Ok(sample)
     }
 
-    /// `profile_id`/`stamp_style` = `Some(None)` clears them.
+    /// `profile_id`/`stamp_style`/`doc_type_code` = `Some(None)` clears them.
     pub async fn update_sample(
         &self,
         tenant_ref: &str,
@@ -180,6 +185,12 @@ impl ServerUseCases {
         }
         if let Some(s) = &update.stamp_style {
             update.stamp_style = Some(clean_style(s.as_deref())?);
+        }
+        if let Some(c) = &update.doc_type_code {
+            update.doc_type_code = Some(
+                self.clean_doc_type(&tenant.id, c.as_deref(), &current.id)
+                    .await?,
+            );
         }
         let sample = self
             .samples

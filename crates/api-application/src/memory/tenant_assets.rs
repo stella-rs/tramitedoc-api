@@ -72,6 +72,24 @@ fn conflict() -> DomainError {
     DomainError::conflict("Ya existe una plantilla de prueba con ese nombre en la entidad")
 }
 
+/// Like the partial unique index on `(tenant_id, doc_type_code)`.
+fn duplicate_type(
+    rows: &[StoredSample],
+    tenant_id: &str,
+    code: Option<&str>,
+    except: &str,
+) -> bool {
+    code.is_some_and(|c| {
+        rows.iter().any(|(s, _)| {
+            s.id != except && s.tenant_id == tenant_id && s.doc_type_code.as_deref() == Some(c)
+        })
+    })
+}
+
+fn type_conflict() -> DomainError {
+    DomainError::conflict(DOC_TYPE_TAKEN)
+}
+
 impl TenantSampleRepository for MemorySamples {
     fn list<'a>(&'a self, tenant_id: &'a str) -> BoxFuture<'a, Result<Vec<TenantSample>>> {
         let rows = self.rows.lock().unwrap();
@@ -99,6 +117,9 @@ impl TenantSampleRepository for MemorySamples {
         if duplicate(&rows, &new.tenant_id, &new.name, "") {
             return ready(Err(conflict()));
         }
+        if duplicate_type(&rows, &new.tenant_id, new.doc_type_code.as_deref(), "") {
+            return ready(Err(type_conflict()));
+        }
         let sample = TenantSample {
             id: uuid_v4(),
             tenant_id: new.tenant_id,
@@ -110,6 +131,7 @@ impl TenantSampleRepository for MemorySamples {
             sha256: new.sha256,
             profile_id: new.profile_id,
             stamp_style: new.stamp_style,
+            doc_type_code: new.doc_type_code,
             created_at: now(),
             updated_at: now(),
         };
@@ -129,6 +151,11 @@ impl TenantSampleRepository for MemorySamples {
         {
             return ready(Err(conflict()));
         }
+        if let Some(Some(code)) = &u.doc_type_code
+            && duplicate_type(&rows, tenant_id, Some(code), id)
+        {
+            return ready(Err(type_conflict()));
+        }
         let out = rows
             .iter_mut()
             .find(|(s, _)| s.tenant_id == tenant_id && s.id == id)
@@ -144,6 +171,9 @@ impl TenantSampleRepository for MemorySamples {
                 }
                 if let Some(v) = &u.stamp_style {
                     s.stamp_style = v.clone();
+                }
+                if let Some(v) = &u.doc_type_code {
+                    s.doc_type_code = v.clone();
                 }
                 s.updated_at = now();
                 s.clone()
