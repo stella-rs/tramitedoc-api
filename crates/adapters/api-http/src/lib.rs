@@ -3,6 +3,7 @@
 mod admin;
 mod admin_logos;
 mod admin_profiles;
+mod admin_samples;
 mod admin_tenants;
 mod admin_tests;
 mod certificates;
@@ -15,6 +16,7 @@ pub mod format;
 mod receipts;
 mod sessions;
 mod signing;
+mod test_templates;
 
 use std::sync::Arc;
 
@@ -103,6 +105,26 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
             get(admin_tenants::get)
                 .patch(admin_tenants::update)
                 .delete(admin_tenants::delete),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/logos",
+            get(admin_logos::tenant_list),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/logos/{kind}",
+            get(admin_logos::tenant_get)
+                .put(admin_logos::tenant_put)
+                .delete(admin_logos::tenant_delete),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/samples",
+            get(admin_samples::list).post(admin_samples::create),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/samples/{sample_id}",
+            get(admin_samples::get)
+                .patch(admin_samples::update)
+                .delete(admin_samples::delete),
         )
         .route("/api/admin/test-templates", get(admin_tests::templates))
         .route(

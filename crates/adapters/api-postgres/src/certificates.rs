@@ -9,7 +9,7 @@ use sqlx::postgres::PgRow;
 use super::{Postgres, db, from_micros, micros};
 
 const COLUMNS: &str = "id::text AS id, name, subject, issuer, serial, dni, not_before, not_after, \
-     allowed_subjects, tenant_id::text AS tenant_id, is_active, created_at, last_used_at";
+     allowed_subjects, tenant_id::text AS tenant_id, is_test, is_active, created_at, last_used_at";
 
 fn row(r: &PgRow) -> std::result::Result<ServerCertificate, sqlx::Error> {
     Ok(ServerCertificate {
@@ -23,6 +23,7 @@ fn row(r: &PgRow) -> std::result::Result<ServerCertificate, sqlx::Error> {
         not_after: micros(r.try_get("not_after")?),
         allowed_subjects: r.try_get("allowed_subjects")?,
         tenant_id: r.try_get("tenant_id")?,
+        is_test: r.try_get("is_test")?,
         is_active: r.try_get("is_active")?,
         created_at: micros(r.try_get("created_at")?),
         last_used_at: r
@@ -45,8 +46,8 @@ impl ServerCertificateRepository for Postgres {
         Box::pin(async move {
             let sql = format!(
                 "INSERT INTO server_certificates \
-                   (name, subject, issuer, serial, dni, not_before, not_after, allowed_subjects, sealed, tenant_id) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid) RETURNING {COLUMNS}"
+                   (name, subject, issuer, serial, dni, not_before, not_after, allowed_subjects, sealed, tenant_id, is_test) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11) RETURNING {COLUMNS}"
             );
             let r = sqlx::query(&sql)
                 .bind(&c.name)
@@ -59,6 +60,7 @@ impl ServerCertificateRepository for Postgres {
                 .bind(&c.allowed_subjects)
                 .bind(&c.sealed)
                 .bind(c.tenant_id.as_deref())
+                .bind(c.is_test)
                 .fetch_one(self.pool())
                 .await
                 .map_err(unique)?;
@@ -111,7 +113,8 @@ impl ServerCertificateRepository for Postgres {
                    name = COALESCE($2, name), \
                    allowed_subjects = COALESCE($3, allowed_subjects), \
                    is_active = COALESCE($4, is_active), \
-                   tenant_id = CASE WHEN $5 THEN $6::uuid ELSE tenant_id END \
+                   tenant_id = CASE WHEN $5 THEN $6::uuid ELSE tenant_id END, \
+                   is_test = COALESCE($7, is_test) \
                  WHERE id = $1::uuid RETURNING {COLUMNS}"
             );
             let r = sqlx::query(&sql)
@@ -121,6 +124,7 @@ impl ServerCertificateRepository for Postgres {
                 .bind(u.is_active)
                 .bind(u.tenant_id.is_some())
                 .bind(u.tenant_id.clone().flatten())
+                .bind(u.is_test)
                 .fetch_optional(self.pool())
                 .await
                 .map_err(db)?;

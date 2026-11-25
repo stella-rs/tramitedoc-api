@@ -29,7 +29,7 @@ fn cert_json(c: &ServerCertificate) -> Value {
         "id": c.id, "name": c.name, "subject": c.subject, "issuer": c.issuer,
         "serial": c.serial, "dni": c.dni,
         "not_before": iso_micros(c.not_before), "not_after": iso_micros(c.not_after),
-        "allowed_subjects": c.allowed_subjects, "tenant_id": c.tenant_id, "is_active": c.is_active,
+        "allowed_subjects": c.allowed_subjects, "tenant_id": c.tenant_id, "is_test": c.is_test, "is_active": c.is_active,
         "created_at": iso_micros(c.created_at),
         "last_used_at": c.last_used_at.map(iso_micros),
     })
@@ -47,6 +47,9 @@ struct UploadBody {
     /// Entity (UUID or slug) whose users may use it.
     #[serde(default)]
     tenant_id: Option<String>,
+    /// Console test runs only; requires `tenant_id`.
+    #[serde(default, deserialize_with = "lax_opt_bool")]
+    is_test: Option<bool>,
 }
 
 impl Body for UploadBody {
@@ -71,13 +74,27 @@ pub(crate) async fn upload(
             password: body.password,
             allowed_subjects: body.allowed_subjects,
             tenant: body.tenant_id,
+            is_test: body.is_test.unwrap_or(false),
         })
         .await
         .map_err(err)?;
     Ok((StatusCode::CREATED, Json(cert_json(&cert))).into_response())
 }
 
-/// `?tenant_id=<uuid|slug>` lists only that entity's certificates.
+/// `?is_test=true|false` like pydantic's lax bool.
+fn is_test_query(query: &HashMap<String, String>) -> ApiResult<Option<bool>> {
+    let Some(raw) = query.get("is_test") else {
+        return Ok(None);
+    };
+    lax_bool(Value::String(raw.clone())).map(Some).map_err(|_| {
+        ApiError::validation(vec![json!({
+            "type": "bool_parsing", "loc": ["query", "is_test"],
+            "msg": "Input should be a valid boolean, unable to interpret input", "input": raw,
+        })])
+    })
+}
+
+/// `?tenant_id=<uuid|slug>` lists only that entity's certificates; `?is_test=` only test (or real) ones.
 pub(crate) async fn list(
     State(api): St,
     Query(query): Query<HashMap<String, String>>,
@@ -85,7 +102,12 @@ pub(crate) async fn list(
 ) -> ApiResult<Json<Value>> {
     admin(&api, &token).await?;
     let tenant = query.get("tenant_id").map(String::as_str);
-    let certs = api.server.list_certificates(tenant).await.map_err(err)?;
+    let is_test = is_test_query(&query)?;
+    let certs = api
+        .server
+        .list_certificates(tenant, is_test)
+        .await
+        .map_err(err)?;
     Ok(Json(json!({
         "certificates": certs.iter().map(cert_json).collect::<Vec<_>>(),
         "total": certs.len(),
@@ -113,6 +135,8 @@ struct UpdateBody {
     /// Entity (UUID or slug); `null` = users of the global issuer.
     #[serde(default, deserialize_with = "present")]
     tenant_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "lax_opt_bool")]
+    is_test: Option<bool>,
 }
 
 impl Body for UpdateBody {
@@ -132,6 +156,7 @@ pub(crate) async fn update(
         allowed_subjects: b.allowed_subjects,
         is_active: b.is_active,
         tenant_id: b.tenant_id,
+        is_test: b.is_test,
     };
     let c = api
         .server

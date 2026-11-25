@@ -91,6 +91,7 @@ async fn postgres_2x() {
         not_after: 2_000_000_000_000_000,
         allowed_subjects: vec!["u-2".into()],
         tenant_id: None,
+        is_test: false,
         sealed: vec![1, 2, 3],
     };
     let c = ServerCertificateRepository::insert(&pg, new.clone())
@@ -202,6 +203,7 @@ async fn postgres_tenants() {
             not_after: 1,
             allowed_subjects: vec![],
             tenant_id: Some(t.id.clone()),
+            is_test: false,
             sealed: vec![1],
         },
     )

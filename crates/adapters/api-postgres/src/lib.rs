@@ -13,6 +13,7 @@ mod audit;
 mod certificates;
 mod logos;
 mod profiles;
+mod tenant_assets;
 mod tenants;
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
