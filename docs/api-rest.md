@@ -861,16 +861,16 @@ firma o un estilo de sello. Se usan en `test-sign` con `sample_id`.
 | Método y ruta | Cuerpo / respuesta |
 | --- | --- |
 | `GET /api/admin/tenants/{tenant_ref}/samples` | `{"samples": [ … ], "total"}`, por nombre |
-| `POST /api/admin/tenants/{tenant_ref}/samples` | `{"name", "description"?, "pdf_base64", "filename"?, "profile_id"?, "stamp_style"?}` → 201 la plantilla |
+| `POST /api/admin/tenants/{tenant_ref}/samples` | `{"name", "description"?, "pdf_base64", "filename"?, "profile_id"?, "stamp_style"?, "doc_type_code"?}` → 201 la plantilla |
 | `GET /api/admin/tenants/{tenant_ref}/samples/{sample_id}` | la plantilla + `"pdf_base64"`; 404 |
-| `PATCH /api/admin/tenants/{tenant_ref}/samples/{sample_id}` | `name`, `description`, `profile_id` y `stamp_style` (`null` los quita) |
+| `PATCH /api/admin/tenants/{tenant_ref}/samples/{sample_id}` | `name`, `description`, `profile_id`, `stamp_style` y `doc_type_code` (`null` los quita) |
 | `DELETE /api/admin/tenants/{tenant_ref}/samples/{sample_id}` | 204; 404 |
 
 ```json
 {
   "id": "…", "tenant_id": "…", "name": "Oficio", "description": "Plantilla del SGD",
   "filename": "Oficio.pdf", "pages": 2, "size_bytes": 48211, "sha256": "<hex>",
-  "profile_id": "<uuid o null>", "stamp_style": "recibido",
+  "profile_id": "<uuid o null>", "stamp_style": "recibido", "doc_type_code": "OFI",
   "created_at": "…", "updated_at": "…"
 }
 ```
@@ -880,6 +880,12 @@ Validación (422): `name` requerido y único en la entidad (409), `pdf_base64` e
 sistema de la entidad, `stamp_style` uno de `firma`, `visto_bueno`, `solo_logo`, `recibido`.
 `filename` por defecto `<name>.pdf`. `stamp_style` solo se usa en las pruebas cuando no hay perfil.
 Si se borra el perfil, la plantilla queda sin perfil. Tabla `tenant_samples` (esquema `0009`).
+
+`doc_type_code` (esquema `0011`) vincula el PDF a un tipo de documento del
+[catálogo del SGD](#plantillas-del-sgd-2x): debe existir en el catálogo de la entidad (422 `El SGD no
+tiene ese tipo de documento`) y cada tipo tiene a lo sumo un PDF de prueba por entidad (409 `Ese tipo
+ya tiene un PDF de prueba`); `null` lo desvincula. La guía del tipo es la de este PDF (su
+`profile_id` o `stamp_style`).
 
 ### Certificados de prueba
 
@@ -999,6 +1005,131 @@ reportado, del más reciente al más antiguo; `[]` si ninguno. 404 si la entidad
   ]
 }
 ```
+
+---
+
+## Plantillas del SGD (2.x)
+
+tramitedoc es la **fuente de verdad** de las plantillas DOCX de cada tipo de documento del SGD de la
+entidad. El SGD (interno) empuja su catálogo y descarga las plantillas con su **API key de sistema**
+(mismas reglas que [`PUT /api/sgd/status`](#sincronización-con-el-sgd-2x): 401 / 403 sin entidad o
+entidad desactivada); la consola las gestiona con JWT de administrador. Tablas `sgd_document_types`
+y `tenant_templates` (esquema `0011`); borrar la entidad las borra.
+
+**Metadatos de plantilla** (`template`), iguales en todas las rutas:
+
+```json
+{ "code": "OFI", "sha256": "<hex>", "size_bytes": 18234, "filename": "Oficio.docx",
+  "source": "console", "updated_at": "2026-11-25T15:04:05.123456+00:00" }
+```
+
+`source`: `console` (subida desde la consola) o `sgd` (importación inicial desde el SGD).
+
+**DOCX válido** (422): `docx_base64` en base64 (también `data:…;base64,…`) de un ZIP (`PK\x03\x04`)
+de máximo 10 MB cuyo directorio central contiene `word/document.xml`. Mensajes: `La plantilla debe
+ser un documento Word (.docx)`, `La plantilla pesa N MB; el máximo es 10 MB`, `DOCX ilegible: el
+archivo ZIP está dañado`, `La plantilla no es un DOCX: falta word/document.xml`. `filename`
+opcional: se queda el nombre base (sin carpetas), termina en `.docx`; por defecto `<code>.docx`;
+≤ 200 caracteres.
+
+### `PUT /api/sgd/document-types` (key de sistema)
+
+Reemplaza el catálogo de la entidad: inserta/actualiza los tipos listados y **borra** los no
+listados (las plantillas de los tipos borrados se conservan como huérfanas).
+
+```json
+{ "types": [
+  { "code": "OFI", "name": "Oficio", "group": "SAL", "active": true, "template_sha256": "<hex>" },
+  { "code": "CAR", "name": "Carta", "template_sha256": null }
+] }
+```
+
+| Campo             | Reglas                                                                          |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `types`           | Requerido, ≤ 500 elementos, `code` sin repetir.                                 |
+| `code`            | Requerido, 1–20 caracteres (sin espacios alrededor), sin `/` ni caracteres de control. |
+| `name`            | Requerido, ≤ 200 caracteres; vacío → el `code`.                                 |
+| `group`           | Opcional (por defecto `""`), ≤ 200 caracteres.                                  |
+| `active`          | Opcional (por defecto `true`).                                                  |
+| `template_sha256` | SHA-256 (64 hex) de la plantilla que tiene el SGD; `null`/ausente = no tiene.   |
+
+Respuesta 200:
+
+```json
+{ "templates": [ { "code": "OFI", "sha256": "…", "size_bytes": 18234, "filename": "Oficio.docx",
+                   "source": "console", "updated_at": "…" } ],
+  "import": ["CAR"] }
+```
+
+- `templates`: las plantillas de tramitedoc para los códigos listados (el SGD compara `sha256` con
+  la suya y descarga las distintas).
+- `import`: códigos para los que el SGD informó `template_sha256` y tramitedoc no tiene plantilla
+  (candidatos a la importación inicial).
+
+### `GET /api/sgd/templates` (key de sistema)
+
+Plantillas de los tipos que están en el catálogo (las huérfanas no aparecen), por código:
+
+```json
+{ "templates": [ { "code": "OFI", "sha256": "…", "size_bytes": 18234, "filename": "Oficio.docx",
+  "source": "console", "updated_at": "…", "name": "Oficio",
+  "guide": { "profile_id": "<uuid o null>", "profile_name": "<nombre o null>", "stamp_style": "visto_bueno" },
+  "has_sample": true } ] }
+```
+
+`guide` es la del PDF de prueba vinculado al tipo (`null` si no hay o no tiene perfil ni estilo);
+`has_sample` dice si el tipo tiene PDF de prueba.
+
+### `GET /api/sgd/templates/{code}` (key de sistema)
+
+`{"code", "filename", "sha256", "docx_base64"}`; 404 `Plantilla no encontrada`.
+
+### `PUT /api/sgd/templates/{code}` (key de sistema): importación inicial
+
+`{"docx_base64", "filename"?}` → 201 con los metadatos (`source: "sgd"`). Solo si el código está en
+el catálogo (404 `El SGD no tiene ese tipo de documento`) y tramitedoc **no** tiene plantilla para él
+(409 `tramitedoc ya tiene una plantilla para este tipo: se gestiona desde la consola`).
+
+### `POST /api/sgd/templates/{code}/preview` (key de sistema)
+
+Firma de prueba (sin auditoría) del PDF de prueba vinculado al tipo (404 `Sin PDF de prueba para
+este tipo`), con su guía (perfil, si sigue siendo usable por la entidad; si no, su `stamp_style`),
+el certificado de prueba más reciente de la entidad o el incluido, y los logos del sistema/entidad.
+El cuerpo se ignora. Respuesta 200 como [`test-sign-pdf`](#firmar-un-pdf-subido-con-certificado-de-prueba-post-apiadmintest-sign-pdf):
+`{"ok", "error", "filename", "pdf_base64", "pages_stamped", "stamp_style", "duration_ms",
+"certificate": {"id", "subject", "source": "builtin|tenant"}, "logo_source", "validation"}`.
+
+### `GET /api/admin/tenants/{tenant_ref}/document-types` (admin)
+
+```json
+{
+  "types": [
+    { "code": "OFI", "name": "Oficio", "group": "SAL", "active": true,
+      "sgd_template_sha256": "<hex o null>",
+      "template": { "code": "OFI", "sha256": "…", "size_bytes": 18234, "filename": "Oficio.docx",
+                    "source": "console", "updated_at": "…" },
+      "in_sync": true,
+      "sample": { "id": "…", "name": "Oficio", "doc_type_code": "OFI", "…": "…" },
+      "guide": { "profile_id": null, "profile_name": null, "stamp_style": "visto_bueno" } }
+  ],
+  "orphans": [ { "code": "INF", "sha256": "…", "size_bytes": 9120, "filename": "INF.docx",
+                 "source": "sgd", "updated_at": "…" } ],
+  "catalog_updated_at": "2026-11-25T15:04:05.123456+00:00"
+}
+```
+
+- `types`: el catálogo por código; `template`/`sample`/`guide` son `null` si no hay.
+- `in_sync`: hay plantilla y su `sha256` es igual a `sgd_template_sha256` (el SGD ya tiene esa versión).
+- `orphans`: plantillas cuyo código ya no está en el catálogo.
+- `catalog_updated_at`: último envío del catálogo (`null` si nunca hubo o está vacío).
+
+### `PUT|GET|DELETE /api/admin/tenants/{tenant_ref}/templates/{code}` (admin)
+
+- `PUT` `{"docx_base64", "filename"?}` → 200 los metadatos (`source: "console"`; reemplaza cualquier
+  plantilla, también una importada del SGD). El código debe estar en el catálogo: 404 `El SGD no
+  tiene ese tipo de documento`.
+- `GET` → los metadatos + `"docx_base64"`; 404 `Plantilla no encontrada`.
+- `DELETE` → 204 (también para huérfanas); 404 `Plantilla no encontrada`.
 
 ---
 

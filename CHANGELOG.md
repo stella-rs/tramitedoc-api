@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **Plantillas del SGD** (esquema `0011`, tablas `sgd_document_types` y `tenant_templates`, columna
+  `tenant_samples.doc_type_code`): tramitedoc es la fuente de verdad de las plantillas DOCX de cada
+  tipo de documento del SGD de la entidad.
+  - Con la API key de sistema (mismas reglas que `/api/sgd/status`):
+    `PUT /api/sgd/document-types` reemplaza el catálogo (≤ 500 tipos; `code` 1–20 caracteres,
+    `name` ≤ 200, `template_sha256` del SGD) y responde las plantillas de tramitedoc de los códigos
+    listados y `import` (los que el SGD tiene y tramitedoc no); `GET /api/sgd/templates` (con
+    `guide` y `has_sample`), `GET /api/sgd/templates/{code}` (`docx_base64`),
+    `PUT /api/sgd/templates/{code}` (importación inicial, `source: sgd`; 409 si tramitedoc ya tiene
+    una) y `POST /api/sgd/templates/{code}/preview` (firma de prueba del PDF de prueba del tipo con
+    su guía, mismo motor y respuesta que `test-sign-pdf`).
+  - Consola (admin): `GET /api/admin/tenants/{ref}/document-types` (catálogo con plantilla,
+    `in_sync`, PDF de prueba y guía de cada tipo, más `orphans` y `catalog_updated_at`) y
+    `PUT|GET|DELETE /api/admin/tenants/{ref}/templates/{code}` (`source: console`).
+  - DOCX validado sin dependencias nuevas: ZIP ≤ 10 MB con `word/document.xml` en el directorio
+    central (422 con mensaje en español).
+  - Los PDF de prueba (`/samples`) aceptan `doc_type_code`: debe estar en el catálogo (422), uno por
+    tipo y entidad (409 `Ese tipo ya tiene un PDF de prueba`); `PATCH` con `null` lo desvincula.
+
 - **Sincronización con el SGD** (esquema `0010`, tabla `sgd_status`): el SGD de cada entidad (interno)
   empuja a tramitedoc con su API key de sistema (key sin entidad → 403 `La credencial no pertenece
   a una entidad`; entidad desactivada → 403):

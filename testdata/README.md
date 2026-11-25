@@ -8,3 +8,6 @@ Material de prueba copiado de `tramitedoc-agent/testdata` (sin valor legal):
   (`sgd-*.pdf`); los mismos del agente.
 
 Si cambian en el agente, copiarlos de nuevo para que ambos repositorios prueben lo mismo.
+- `docx/`: `minimal.docx` (DOCX mínimo válido: `[Content_Types].xml`, `_rels/.rels`,
+  `word/document.xml`) y `not-word.zip` (ZIP sin `word/document.xml`), para las plantillas del SGD.
+  Generados con `zipfile` de Python; propios de este repositorio.
