@@ -17,6 +17,7 @@ pub mod format;
 mod receipts;
 mod sessions;
 mod sgd;
+mod sgd_templates;
 mod signing;
 mod test_templates;
 
@@ -77,6 +78,29 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
         .route(
             "/api/admin/tenants/{tenant_ref}/sgd-status",
             get(sgd::admin_status),
+        )
+        .route(
+            "/api/sgd/document-types",
+            put(sgd_templates::put_document_types),
+        )
+        .route("/api/sgd/templates", get(sgd_templates::list_templates))
+        .route(
+            "/api/sgd/templates/{code}",
+            get(sgd_templates::get_template).put(sgd_templates::import_template),
+        )
+        .route(
+            "/api/sgd/templates/{code}/preview",
+            post(sgd_templates::preview),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/document-types",
+            get(sgd_templates::admin_document_types),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/templates/{code}",
+            get(sgd_templates::admin_get_template)
+                .put(sgd_templates::admin_put_template)
+                .delete(sgd_templates::admin_delete_template),
         )
         .route("/api/sign-receipts", post(receipts::create))
         .route("/api/sign-sessions", post(sessions::create))

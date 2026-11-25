@@ -25,7 +25,7 @@ fn err(e: api_domain::DomainError) -> ApiError {
 }
 
 /// Same authentication as `/api/sign` (401 for a missing, revoked or expired key).
-async fn system(api: &Api, token: &str) -> ApiResult<ApiKey> {
+pub(crate) async fn system(api: &Api, token: &str) -> ApiResult<ApiKey> {
     api.server
         .authenticate(token)
         .await

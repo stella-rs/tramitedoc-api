@@ -7,6 +7,7 @@ mod certificates;
 mod logos;
 mod sessions;
 mod sgd;
+mod sgd_templates;
 mod signer;
 mod tenant_assets;
 mod tenants;
@@ -20,9 +21,13 @@ pub use logos::{
 };
 pub use sessions::{SessionOptions, SessionStatus, SignSession, SignSessionStore};
 pub use sgd::{NewSgdStatus, SgdStatus, SgdStatusRepository};
+pub use sgd_templates::{
+    NewSgdDocumentType, NewTenantTemplate, SgdDocumentType, SgdTemplateRepository, StoredTemplate,
+    TEMPLATE_SOURCES, TenantTemplate,
+};
 pub use signer::{SignerAuthenticator, SignerIdentity, StepUpReason, StepUpRequired};
 pub use tenant_assets::{
-    NewTenantLogo, NewTenantSample, StoredSample, StoredTenantLogo, TenantLogo,
+    DOC_TYPE_TAKEN, NewTenantLogo, NewTenantSample, StoredSample, StoredTenantLogo, TenantLogo,
     TenantLogoRepository, TenantSample, TenantSampleRepository, TenantSampleUpdate,
 };
 pub use tenants::{NewTenant, SignerIssuer, Tenant, TenantRepository, TenantUpdate};

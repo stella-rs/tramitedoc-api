@@ -25,7 +25,7 @@ pub(crate) fn sample_json(s: &TenantSample) -> Value {
     json!({
         "id": s.id, "tenant_id": s.tenant_id, "name": s.name, "description": s.description,
         "filename": s.filename, "pages": s.pages, "size_bytes": s.size_bytes, "sha256": s.sha256,
-        "profile_id": s.profile_id, "stamp_style": s.stamp_style,
+        "profile_id": s.profile_id, "stamp_style": s.stamp_style, "doc_type_code": s.doc_type_code,
         "created_at": iso_micros(s.created_at), "updated_at": iso_micros(s.updated_at),
     })
 }
@@ -70,6 +70,9 @@ struct CreateBody {
     profile_id: Option<String>,
     #[serde(default)]
     stamp_style: Option<String>,
+    /// SGD document type this PDF previews.
+    #[serde(default)]
+    doc_type_code: Option<String>,
 }
 
 impl Body for CreateBody {
@@ -96,6 +99,7 @@ pub(crate) async fn create(
                 filename: b.filename,
                 profile_id: b.profile_id,
                 stamp_style: b.stamp_style,
+                doc_type_code: b.doc_type_code,
             },
         )
         .await
@@ -127,6 +131,9 @@ struct UpdateBody {
     /// `null` clears it.
     #[serde(default, deserialize_with = "present")]
     stamp_style: Option<Option<String>>,
+    /// `null` unlinks it from its document type.
+    #[serde(default, deserialize_with = "present")]
+    doc_type_code: Option<Option<String>>,
 }
 
 impl Body for UpdateBody {
@@ -146,6 +153,7 @@ pub(crate) async fn update(
         description: b.description,
         profile_id: b.profile_id,
         stamp_style: b.stamp_style,
+        doc_type_code: b.doc_type_code,
     };
     let sample = api
         .server

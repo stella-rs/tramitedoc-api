@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use api_application::{ConsoleSign, TestLayout};
+use api_application::{ConsoleRun, ConsoleSign, TestLayout};
 use api_domain::DomainError;
 use axum::Json;
 use axum::extract::State;
@@ -109,7 +109,11 @@ pub(crate) async fn test_sign_pdf(
         .console_test_sign(req, (TEST_PFX, TEST_PFX_PASSWORD))
         .await
         .map_err(err)?;
-    let duration_ms = started.elapsed().as_millis() as u64;
+    Ok(Json(run_json(out, started.elapsed().as_millis() as u64)))
+}
+
+/// `test-sign-pdf` response: `ok` says whether it signed, plus the PDF, certificate, logo source and validation.
+pub(crate) fn run_json(out: ConsoleRun, duration_ms: u64) -> Value {
     let run = out.run;
     let (ok, error, pages, filename, pdf) = match &run.signed {
         Ok(d) => (
@@ -134,12 +138,12 @@ pub(crate) async fn test_sign_pdf(
     } else {
         "builtin"
     };
-    Ok(Json(json!({
+    json!({
         "ok": ok, "error": error, "filename": filename, "pdf_base64": pdf,
         "pages_stamped": pages, "stamp_style": run.stamp_style, "duration_ms": duration_ms,
         "certificate": {"id": cert.id, "subject": cert.subject, "source": source},
         "logo_source": run.logo_source, "validation": validation,
-    })))
+    })
 }
 
 #[derive(Deserialize)]

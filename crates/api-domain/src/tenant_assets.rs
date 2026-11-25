@@ -45,6 +45,9 @@ pub trait TenantLogoRepository: Send + Sync {
     fn delete<'a>(&'a self, tenant_id: &'a str, kind: &'a str) -> BoxFuture<'a, Result<bool>>;
 }
 
+/// Conflict message: a document type already has its sample PDF.
+pub const DOC_TYPE_TAKEN: &str = "Ese tipo ya tiene un PDF de prueba";
+
 /// A sample PDF of the entity (e.g. its SGD's templates), linked to the guide it is signed with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TenantSample {
@@ -62,6 +65,8 @@ pub struct TenantSample {
     pub profile_id: Option<String>,
     /// Stamp style used when there is no profile.
     pub stamp_style: Option<String>,
+    /// SGD document type this PDF previews (unique within the entity).
+    pub doc_type_code: Option<String>,
     pub created_at: Micros,
     pub updated_at: Micros,
 }
@@ -77,6 +82,7 @@ pub struct NewTenantSample {
     pub sha256: String,
     pub profile_id: Option<String>,
     pub stamp_style: Option<String>,
+    pub doc_type_code: Option<String>,
 }
 
 /// Partial changes: `None` leaves the field untouched, `Some(None)` clears it.
@@ -86,6 +92,7 @@ pub struct TenantSampleUpdate {
     pub description: Option<String>,
     pub profile_id: Option<Option<String>>,
     pub stamp_style: Option<Option<String>>,
+    pub doc_type_code: Option<Option<String>>,
 }
 
 impl TenantSampleUpdate {
@@ -97,7 +104,7 @@ impl TenantSampleUpdate {
 /// A sample's metadata and its PDF bytes.
 pub type StoredSample = (TenantSample, Vec<u8>);
 
-/// Sample PDFs per entity (implemented by `api-postgres`); a duplicate name is reported as Conflict.
+/// Sample PDFs per entity (implemented by `api-postgres`); a duplicate name or document type is reported as Conflict.
 pub trait TenantSampleRepository: Send + Sync {
     /// By name.
     fn list<'a>(&'a self, tenant_id: &'a str) -> BoxFuture<'a, Result<Vec<TenantSample>>>;
