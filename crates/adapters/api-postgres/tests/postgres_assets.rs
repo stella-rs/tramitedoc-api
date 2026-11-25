@@ -40,6 +40,7 @@ fn sample(tenant: &str, name: &str, profile: Option<&str>) -> NewTenantSample {
         sha256: "abc".into(),
         profile_id: profile.map(Into::into),
         stamp_style: Some("recibido".into()),
+        doc_type_code: None,
     }
 }
 

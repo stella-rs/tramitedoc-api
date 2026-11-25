@@ -14,6 +14,7 @@ mod certificates;
 mod logos;
 mod profiles;
 mod sgd;
+mod sgd_templates;
 mod tenant_assets;
 mod tenants;
 

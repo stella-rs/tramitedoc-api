@@ -1,8 +1,9 @@
 //! `tenant_logos` and `tenant_samples`: [`TenantLogoRepository`] and [`TenantSampleRepository`] for [`Postgres`].
 
 use api_domain::{
-    BoxFuture, DomainError, NewTenantLogo, NewTenantSample, Result, StoredSample, StoredTenantLogo,
-    TenantLogo, TenantLogoRepository, TenantSample, TenantSampleRepository, TenantSampleUpdate,
+    BoxFuture, DOC_TYPE_TAKEN, DomainError, NewTenantLogo, NewTenantSample, Result, StoredSample,
+    StoredTenantLogo, TenantLogo, TenantLogoRepository, TenantSample, TenantSampleRepository,
+    TenantSampleUpdate,
 };
 use sqlx::Row;
 use sqlx::postgres::PgRow;
@@ -15,7 +16,7 @@ const LOGO_COLUMNS: &str =
 const LOGO_ORDER: &str =
     "array_position(ARRAY['firma','visto_bueno','solo_logo','recibido','membrete'], kind)";
 const SAMPLE_COLUMNS: &str = "id::text AS id, tenant_id::text AS tenant_id, name, description, \
-     filename, pages, size_bytes, sha256, profile_id::text AS profile_id, stamp_style, created_at, updated_at";
+     filename, pages, size_bytes, sha256, profile_id::text AS profile_id, stamp_style, doc_type_code, created_at, updated_at";
 
 fn logo_row(r: &PgRow) -> std::result::Result<TenantLogo, sqlx::Error> {
     Ok(TenantLogo {
@@ -41,17 +42,19 @@ fn sample_row(r: &PgRow) -> std::result::Result<TenantSample, sqlx::Error> {
         sha256: r.try_get("sha256")?,
         profile_id: r.try_get("profile_id")?,
         stamp_style: r.try_get("stamp_style")?,
+        doc_type_code: r.try_get("doc_type_code")?,
         created_at: micros(r.try_get("created_at")?),
         updated_at: micros(r.try_get("updated_at")?),
     })
 }
 
-/// Duplicate name → Conflict, missing entity → NotFound, missing profile → InvalidParams.
+/// Duplicate name or document type → Conflict, missing entity → NotFound, missing profile → InvalidParams.
 fn write_error(e: sqlx::Error) -> DomainError {
     let Some(d) = e.as_database_error() else {
         return db(e);
     };
     match (d.code().as_deref(), d.constraint()) {
+        (Some("23505"), Some(c)) if c.contains("doc_type") => DomainError::conflict(DOC_TYPE_TAKEN),
         (Some("23505"), _) => {
             DomainError::conflict("Ya existe una plantilla de prueba con ese nombre en la entidad")
         }
@@ -185,8 +188,8 @@ impl TenantSampleRepository for Postgres {
         Box::pin(async move {
             let sql = format!(
                 "INSERT INTO tenant_samples \
-                   (tenant_id, name, description, filename, pdf, pages, size_bytes, sha256, profile_id, stamp_style) \
-                 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10) RETURNING {SAMPLE_COLUMNS}"
+                   (tenant_id, name, description, filename, pdf, pages, size_bytes, sha256, profile_id, stamp_style, doc_type_code) \
+                 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11) RETURNING {SAMPLE_COLUMNS}"
             );
             let r = sqlx::query(&sql)
                 .bind(&s.tenant_id)
@@ -199,6 +202,7 @@ impl TenantSampleRepository for Postgres {
                 .bind(&s.sha256)
                 .bind(s.profile_id.as_deref())
                 .bind(s.stamp_style.as_deref())
+                .bind(s.doc_type_code.as_deref())
                 .fetch_one(self.pool())
                 .await
                 .map_err(write_error)?;
@@ -213,13 +217,14 @@ impl TenantSampleRepository for Postgres {
         u: &'a TenantSampleUpdate,
     ) -> BoxFuture<'a, Result<Option<TenantSample>>> {
         Box::pin(async move {
-            // $5/$7 say whether to touch the nullable columns ($6/$8 may be NULL).
+            // $5/$7/$9 say whether to touch the nullable columns ($6/$8/$10 may be NULL).
             let sql = format!(
                 "UPDATE tenant_samples SET \
                    name = COALESCE($3, name), \
                    description = COALESCE($4, description), \
                    profile_id = CASE WHEN $5 THEN $6::uuid ELSE profile_id END, \
                    stamp_style = CASE WHEN $7 THEN $8 ELSE stamp_style END, \
+                   doc_type_code = CASE WHEN $9 THEN $10 ELSE doc_type_code END, \
                    updated_at = NOW() \
                  WHERE tenant_id = $1::uuid AND id = $2::uuid RETURNING {SAMPLE_COLUMNS}"
             );
@@ -232,6 +237,8 @@ impl TenantSampleRepository for Postgres {
                 .bind(u.profile_id.clone().flatten())
                 .bind(u.stamp_style.is_some())
                 .bind(u.stamp_style.clone().flatten())
+                .bind(u.doc_type_code.is_some())
+                .bind(u.doc_type_code.clone().flatten())
                 .fetch_optional(self.pool())
                 .await
                 .map_err(write_error)?;
