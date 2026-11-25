@@ -13,6 +13,7 @@ mod audit;
 mod certificates;
 mod logos;
 mod profiles;
+mod sgd;
 mod tenant_assets;
 mod tenants;
 
