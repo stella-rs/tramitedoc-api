@@ -7,6 +7,7 @@ mod certificates;
 mod logos;
 mod sessions;
 mod signer;
+mod tenant_assets;
 mod tenants;
 
 pub use certificates::{
@@ -18,6 +19,10 @@ pub use logos::{
 };
 pub use sessions::{SessionOptions, SessionStatus, SignSession, SignSessionStore};
 pub use signer::{SignerAuthenticator, SignerIdentity, StepUpReason, StepUpRequired};
+pub use tenant_assets::{
+    NewTenantLogo, NewTenantSample, StoredSample, StoredTenantLogo, TenantLogo,
+    TenantLogoRepository, TenantSample, TenantSampleRepository, TenantSampleUpdate,
+};
 pub use tenants::{NewTenant, SignerIssuer, Tenant, TenantRepository, TenantUpdate};
 
 /// Microseconds since the epoch (UTC).

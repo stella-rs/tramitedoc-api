@@ -18,15 +18,17 @@ pub struct ServerCertificate {
     pub allowed_subjects: Vec<String>,
     /// Entity whose users may use it; `None` = users of the global issuer (legacy).
     pub tenant_id: Option<String>,
+    /// Only for console test runs, never for real signatures; always has an entity.
+    pub is_test: bool,
     pub is_active: bool,
     pub created_at: Micros,
     pub last_used_at: Option<Micros>,
 }
 
 impl ServerCertificate {
-    /// A user of the same entity who owns it (same DNI) or is explicitly allowed.
+    /// A user of the same entity who owns it (same DNI) or is explicitly allowed; never a test certificate.
     pub fn usable_by(&self, signer: &crate::SignerIdentity) -> bool {
-        if self.tenant_id != signer.tenant_id {
+        if self.is_test || self.tenant_id != signer.tenant_id {
             return false;
         }
         let dni = signer.dni.trim();
@@ -46,6 +48,7 @@ pub struct NewServerCertificate {
     pub not_after: Micros,
     pub allowed_subjects: Vec<String>,
     pub tenant_id: Option<String>,
+    pub is_test: bool,
     /// `.pfx` and its password, encrypted with the master key ([`SecretBox`]).
     pub sealed: Vec<u8>,
 }
@@ -57,6 +60,7 @@ pub struct ServerCertificateUpdate {
     pub is_active: Option<bool>,
     /// `Some(None)` = users of the global issuer.
     pub tenant_id: Option<Option<String>>,
+    pub is_test: Option<bool>,
 }
 
 /// Server certificates (implemented by `api-postgres`).

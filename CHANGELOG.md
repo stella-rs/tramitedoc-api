@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Recursos por entidad** (esquema `0009`):
+  - **Logos de la entidad** (`/api/admin/tenants/{ref}/logos*`, tabla `tenant_logos`): mismos tipos y
+    validación que los del sistema. Al firmar y en `GET /api/logos/{kind}`, un sistema sin logo
+    propio de ese tipo usa el de su entidad (petición/perfil > sistema > entidad > servidor).
+    `GET /api/admin/keys/{id}/logos` agrega `tenant_logos` (los heredados).
+  - **Plantillas de prueba** (`/api/admin/tenants/{ref}/samples*`, tabla `tenant_samples`): PDF de
+    la entidad (≤ 10 MB) con su guía (`profile_id` global o de un sistema de la entidad, o
+    `stamp_style`).
+  - **Certificados de prueba** (`is_test` en `server_certificates` y en `/api/admin/certificates*`,
+    filtro `?is_test=`): requieren entidad, no exigen cadena de confianza y nunca firman documentos
+    reales (fuera de `GET /api/certificates`; `/api/sign` con su `certificate_id` → 403).
+  - **`test-sign`** acepta `sample_id` (en vez de `template`) y `certificate_id`; sin perfil en el
+    body aplica el de la plantilla; firma con el certificado de prueba más reciente de la entidad o,
+    si no tiene, con el incluido. La respuesta agrega `sample_id` y `certificate`
+    (`{id, subject, source: builtin|tenant}`). `GET /api/admin/test-templates?tenant=` agrega las
+    plantillas de la entidad (`source: tenant`) y `tenant_certificates`.
 - **Entidades con su propio Zitadel** (`/api/admin/tenants*`, esquema `0008`): cada entidad registra
   `issuer`, `audiences` y `dni_claim`; sus API keys y certificados del servidor le pertenecen
   (`tenant_id`). El `X-Signer-Token` se valida solo con el Zitadel de la entidad de la key (JWKS en

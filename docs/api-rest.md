@@ -619,12 +619,50 @@ vuelve global). El resultado completo se valida otra vez. **Respuesta:** el perf
 
 ### Prueba de firma: `POST /api/admin/keys/{key_id}/test-sign`
 
-Firma una plantilla incluida con el certificado de prueba y valida el resultado (sin auditoría).
-Body: `{"template": "a4-1p", "profile_id": "<uuid opcional>", "stamp_style": "recibido"}`.
-`stamp_style` (2.x, opcional) solo se usa **sin** `profile_id`; con perfil manda el del perfil.
-Valor desconocido → 422. Aplica los [logos del sistema](#logos-del-sistema-2x) igual que `/api/sign`.
-La respuesta incluye `"stamp_style"`: el estilo efectivo (`firma`, `visto_bueno`, `solo_logo` o
-`recibido`).
+Firma una plantilla con un certificado de prueba y valida el resultado (sin auditoría).
+
+```json
+{
+  "template": "a4-1p",
+  "sample_id": "<uuid>",
+  "profile_id": "<uuid opcional>",
+  "stamp_style": "recibido",
+  "certificate_id": "<uuid opcional>"
+}
+```
+
+- **Plantilla**: exactamente uno de `template` (incluida, ver `GET /api/admin/test-templates`) o
+  `sample_id` ([plantilla de la entidad](#plantillas-de-prueba-de-la-entidad)); ninguno o ambos → 422.
+  Una `sample_id` de otra entidad (o con una key sin entidad) → 404 `Plantilla de prueba no encontrada`.
+- **Guía**: `profile_id` (global o de la key; de otra key → 403); sin él, el perfil de la plantilla
+  de la entidad. Sin perfil: `stamp_style` del body o, si falta, el de la plantilla. Estilo
+  desconocido → 422.
+- **Certificado**: `certificate_id` debe ser un [certificado de prueba](#certificados-de-prueba)
+  activo de la entidad de la key (otro, real o desactivado → 403; id mal formado → 422; inexistente
+  → 404). Sin él: el certificado de prueba activo más reciente de la entidad; si no tiene, el
+  certificado de prueba incluido (`testdata/pki/fir.p12`).
+- Aplica los [logos](#logos-del-sistema-2x) igual que `/api/sign` (sistema > entidad > servidor).
+
+Respuesta `200` (también cuando la firma falla: `ok: false` y `error`):
+
+```json
+{
+  "template": "a4-1p", "sample_id": null, "expect": "signed", "profile_id": null,
+  "stamp_style": "firma", "ok": true, "error": null, "duration_ms": 812, "pages_stamped": 1,
+  "filename": "a4-1p.pdf", "pdf_base64": "JVBER…", "validation": { … },
+  "certificate": {"id": null, "subject": "…", "source": "builtin"}
+}
+```
+
+`template` es `null` con `sample_id` (y viceversa); `stamp_style` es el estilo efectivo (`firma`,
+`visto_bueno`, `solo_logo` o `recibido`); `certificate.source` es `builtin` (incluido, `id: null`) o
+`tenant` (certificado de prueba de la entidad).
+
+`GET /api/admin/test-templates` lista las plantillas incluidas (`"source": "builtin"`) y el
+certificado incluido (`certificate`). Con `?tenant={tenant_ref}` agrega al final las plantillas de
+esa entidad (`{"id", "name", "description", "pages", "size_bytes", "expect": "signed", "source":
+"tenant", "profile_id", "stamp_style"}`) y llena `tenant_certificates`: `[{"id", "subject",
+"not_after"}]`, sus certificados de prueba activos (sin `?tenant`, `[]`).
 
 ---
 
@@ -634,7 +672,8 @@ Cada sistema (API key) guarda sus propios logos PNG, uno por tipo: `firma`, `vis
 `solo_logo`, `recibido` y `membrete`. Al firmar (`/api/sign`, `/api/sign-membrete`, `test-sign` y
 sesiones DNIe), si ni la petición ni el perfil traen `logo_url`, se usa el logo del sistema del tipo
 efectivo: `membrete` en `/api/sign-membrete`; si no, el `stamp_style` efectivo (sin estilo:
-`visto_bueno` si `visto_bueno = true`, si no `firma`). Sin logo de ese tipo se usa el del servidor.
+`visto_bueno` si `visto_bueno = true`, si no `firma`). Sin logo de ese tipo en el sistema se usa el
+de su [entidad](#logos-de-la-entidad) y, si tampoco hay, el del servidor.
 En las sesiones DNIe se resuelve al crear la sesión y viaja al agente en
 `options.logo_png_base64` (junto con `options.stamp_style`).
 
@@ -658,7 +697,7 @@ Formato de un logo:
 
 | Método y ruta                                 | Respuesta                                                                       |
 | --------------------------------------------- | ------------------------------------------------------------------------------- |
-| `GET /api/admin/keys/{key_id}/logos`          | `200 {"logos": [ … ]}`: solo los tipos subidos, en el orden de arriba.          |
+| `GET /api/admin/keys/{key_id}/logos`          | `200 {"logos": [ … ], "tenant_logos": [ … ]}`: los tipos subidos (orden de arriba) y los que hereda de su entidad (`[]` sin entidad). |
 | `GET /api/admin/keys/{key_id}/logos/{kind}`   | `200` el logo + `"png_base64"`; `404 Logo no encontrado`.                       |
 | `PUT /api/admin/keys/{key_id}/logos/{kind}`   | Body `{"png_base64": "…"}` (también `data:image/png;base64,…`). `200` el logo.  |
 | `DELETE /api/admin/keys/{key_id}/logos/{kind}`| `204`; `404 Logo no encontrado`.                                                |
@@ -668,7 +707,7 @@ del lado del usuario (p. ej. Firma Perú):
 
 | Método y ruta           | Auth    | Respuesta                                                                        |
 | ----------------------- | ------- | -------------------------------------------------------------------------------- |
-| `GET /api/logos/{kind}` | sistema | `200` el PNG (`Content-Type: image/png`, `ETag` = sha256); `404`; tipo inválido 400. |
+| `GET /api/logos/{kind}` | sistema | `200` el PNG del sistema o, si no tiene, el de su entidad (`Content-Type: image/png`, `ETag` = sha256); `404`; tipo inválido 400. |
 
 Tabla `system_logos` (esquema `0007`); se borran con la key.
 
@@ -682,8 +721,10 @@ certificados del servidor le pertenecen:
 
 ```
 entidad ── issuer, audiences, dni_claim
+  ├── logos               ── los heredan sus sistemas
+  ├── plantillas de prueba ── PDF del SGD + su guía (perfil o estilo)
   ├── sistemas (API keys) ── logos, perfiles, dominios
-  └── certificados .pfx   ── solo para usuarios de esa entidad
+  └── certificados .pfx   ── solo para usuarios de esa entidad (o de prueba: solo para la consola)
 ```
 
 - **El token del usuario se valida con el Zitadel de la entidad de la key** (discovery y JWKS en
@@ -706,7 +747,7 @@ Requieren el JWT de administrador. `{tenant_ref}` acepta el UUID o el slug.
 | `GET /api/admin/tenants` | `{"tenants": [..], "total"}`, por nombre |
 | `GET /api/admin/tenants/{tenant_ref}` | la entidad; 404 |
 | `PATCH /api/admin/tenants/{tenant_ref}` | `name`, `issuer`, `audiences`, `dni_claim`, `is_active` |
-| `DELETE /api/admin/tenants/{tenant_ref}` | 204; 409 si todavía tiene sistemas o certificados |
+| `DELETE /api/admin/tenants/{tenant_ref}` | 204; 409 si todavía tiene sistemas o certificados (sus logos y plantillas de prueba se borran con ella) |
 
 ```json
 {
@@ -733,6 +774,64 @@ Asignación:
 Tabla `tenants` y columnas `tenant_id` en `api_keys` y `server_certificates` (esquema `0008`, con
 `ON DELETE RESTRICT`).
 
+### Logos de la entidad
+
+Los mismos tipos, formato y validación que los [logos del sistema](#logos-del-sistema-2x) (PNG,
+≤ 512 KB, ≤ 2000 px; inválido o tipo desconocido → 400). Un sistema sin logo propio de un tipo usa
+el de su entidad, al firmar (`/api/sign`, `/api/sign-membrete`, sesiones DNIe, `test-sign`) y en
+`GET /api/logos/{kind}`. Precedencia: `logo_url`/logo de la petición o del perfil > logo del sistema
+> logo de la entidad > logo del servidor.
+
+| Método y ruta | Respuesta |
+| --- | --- |
+| `GET /api/admin/tenants/{tenant_ref}/logos` | `200 {"logos": [ … ]}`, en el orden de los tipos |
+| `GET /api/admin/tenants/{tenant_ref}/logos/{kind}` | `200` el logo + `"png_base64"`; 404 |
+| `PUT /api/admin/tenants/{tenant_ref}/logos/{kind}` | Body `{"png_base64"}` (también `data:image/png;base64,…`); `200` el logo; 409 si la entidad está desactivada |
+| `DELETE /api/admin/tenants/{tenant_ref}/logos/{kind}` | 204; 404 |
+
+Tabla `tenant_logos` (esquema `0009`).
+
+### Plantillas de prueba de la entidad
+
+PDF de ejemplo (p. ej. las plantillas del SGD de la entidad), cada uno con su guía: un perfil de
+firma o un estilo de sello. Se usan en `test-sign` con `sample_id`.
+
+| Método y ruta | Cuerpo / respuesta |
+| --- | --- |
+| `GET /api/admin/tenants/{tenant_ref}/samples` | `{"samples": [ … ], "total"}`, por nombre |
+| `POST /api/admin/tenants/{tenant_ref}/samples` | `{"name", "description"?, "pdf_base64", "filename"?, "profile_id"?, "stamp_style"?}` → 201 la plantilla |
+| `GET /api/admin/tenants/{tenant_ref}/samples/{sample_id}` | la plantilla + `"pdf_base64"`; 404 |
+| `PATCH /api/admin/tenants/{tenant_ref}/samples/{sample_id}` | `name`, `description`, `profile_id` y `stamp_style` (`null` los quita) |
+| `DELETE /api/admin/tenants/{tenant_ref}/samples/{sample_id}` | 204; 404 |
+
+```json
+{
+  "id": "…", "tenant_id": "…", "name": "Oficio", "description": "Plantilla del SGD",
+  "filename": "Oficio.pdf", "pages": 2, "size_bytes": 48211, "sha256": "<hex>",
+  "profile_id": "<uuid o null>", "stamp_style": "recibido",
+  "created_at": "…", "updated_at": "…"
+}
+```
+
+Validación (422): `name` requerido y único en la entidad (409), `pdf_base64` en base64 (también
+`data:application/pdf;base64,…`) de un PDF legible de máximo 10 MB, `profile_id` global o de un
+sistema de la entidad, `stamp_style` uno de `firma`, `visto_bueno`, `solo_logo`, `recibido`.
+`filename` por defecto `<name>.pdf`. `stamp_style` solo se usa en las pruebas cuando no hay perfil.
+Si se borra el perfil, la plantilla queda sin perfil. Tabla `tenant_samples` (esquema `0009`).
+
+### Certificados de prueba
+
+Un [certificado del servidor](#certificados-en-el-servidor-2x) con `"is_test": true` sirve **solo**
+para las pruebas de la consola (`test-sign`) de los sistemas de su entidad:
+
+- Debe tener entidad (`tenant_id`); sin ella → 422 `Un certificado de prueba debe pertenecer a una entidad`.
+- Al subirlo no se exige que su cadena sea de confianza (suelen venir de una CA de prueba).
+- **Nunca firma documentos reales**: no aparece en `GET /api/certificates` y `POST /api/sign` con su
+  `certificate_id` responde 403 (`Es un certificado de prueba: …`).
+- `PATCH … {"is_test": false}` lo convierte en real solo si pasa las comprobaciones de una subida
+  normal (vigencia, confianza y revocación).
+- `GET /api/admin/certificates?is_test=true|false` filtra (se combina con `tenant_id`).
+
 ---
 
 ## Códigos de error
@@ -745,6 +844,7 @@ Tabla `tenants` y columnas `tenant_id` en `api_keys` y `server_certificates` (es
 | 404  | `Key no encontrada`                                                          | El `key_id` no existe.                                                       |
 | 409  | `No se puede modificar una key revocada`                                     | Intentar actualizar/agregar dominio a una key inactiva.                      |
 | 403  | `El perfil de firma no pertenece a esta API key`                             | `profile_id` de otra key.                                                    |
+| 403  | `Es un certificado de prueba: …`                                             | `certificate_id` de un [certificado de prueba](#certificados-de-prueba) en una firma real. |
 | 403  | `… requiere iniciar sesión con segundo factor` (`code: mfa_required`)        | Certificado del servidor sin segundo factor; ver [step-up](#reautenticación-requerida-step-up-rfc-9470). |
 | 403  | `El inicio de sesión es antiguo…` (`code: reauth_required`)                  | Certificado del servidor con login antiguo; ver [step-up](#reautenticación-requerida-step-up-rfc-9470). |
 | 404  | `Perfil de firma no encontrado`                                              | `profile_id` inexistente (al firmar o en `/api/admin/profiles/*`).           |
@@ -784,9 +884,9 @@ permite y queda en el log).
 
 | Método | Ruta | Quién | Qué |
 | --- | --- | --- | --- |
-| `POST` | `/api/admin/certificates` | admin | `{"name", "pfx": "<base64>", "password", "allowed_subjects": [], "tenant_id"?}` → 201 |
-| `GET` | `/api/admin/certificates` | admin | `{"certificates": [...], "total"}`; `?tenant_id=` filtra por [entidad](#entidades-2x) |
-| `GET`/`PATCH`/`DELETE` | `/api/admin/certificates/{id}` | admin | `PATCH`: `name`, `allowed_subjects`, `is_active`, `tenant_id` |
+| `POST` | `/api/admin/certificates` | admin | `{"name", "pfx": "<base64>", "password", "allowed_subjects": [], "tenant_id"?, "is_test"?}` → 201 |
+| `GET` | `/api/admin/certificates` | admin | `{"certificates": [...], "total"}`; `?tenant_id=` filtra por [entidad](#entidades-2x), `?is_test=` por [prueba](#certificados-de-prueba) |
+| `GET`/`PATCH`/`DELETE` | `/api/admin/certificates/{id}` | admin | `PATCH`: `name`, `allowed_subjects`, `is_active`, `tenant_id`, `is_test` |
 | `GET` | `/api/certificates` | sistema + `X-Signer-Token` | Certificados que ese usuario puede usar |
 
 La respuesta nunca incluye el `.pfx` ni la contraseña. Un usuario puede usar un certificado si es de
