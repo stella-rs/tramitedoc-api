@@ -21,17 +21,17 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-# Signing engine from tramitedoc-agent: bump the rev in every entry at once (make agent-rev REV=<sha>).
-td-domain = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "bd652a5" }
-td-application = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "bd652a5" }
-td-x509 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "bd652a5" }
-td-pades = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "bd652a5" }
-td-pkcs12 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "bd652a5" }
-td-net = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "bd652a5" }
-td-os = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "bd652a5" }
-td-proto = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "bd652a5" }
-td-grpc = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "bd652a5" }
-td-legacy-json = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "bd652a5" }
+# Signing engine from tramitedoc-agent: bump the rev in every entry at once (all ten together).
+td-domain = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
+td-application = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
+td-x509 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
+td-pades = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
+td-pkcs12 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
+td-net = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
+td-os = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
+td-proto = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
+td-grpc = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
+td-legacy-json = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
 
 # Internal crates
 api-domain = { path = "crates/api-domain" }
@@ -44,7 +44,6 @@ api-redis = { path = "crates/adapters/api-redis" }
 api-vault = { path = "crates/adapters/api-vault" }
 
 # Core
-thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
@@ -89,16 +88,3 @@ all = { level = "warn", priority = -1 }
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
-
-# Temporary until tramitedoc-agent is pushed: the engine from the local working copy (all ten together).
-[patch."https://github.com/stella-rs/tramitedoc-agent"]
-td-domain = { path = "../tramitedoc-agent/crates/td-domain" }
-td-application = { path = "../tramitedoc-agent/crates/td-application" }
-td-x509 = { path = "../tramitedoc-agent/crates/td-x509" }
-td-pades = { path = "../tramitedoc-agent/crates/td-pades" }
-td-pkcs12 = { path = "../tramitedoc-agent/crates/adapters/td-pkcs12" }
-td-net = { path = "../tramitedoc-agent/crates/adapters/td-net" }
-td-os = { path = "../tramitedoc-agent/crates/adapters/td-os" }
-td-proto = { path = "../tramitedoc-agent/crates/td-proto" }
-td-grpc = { path = "../tramitedoc-agent/crates/adapters/td-grpc" }
-td-legacy-json = { path = "../tramitedoc-agent/crates/td-legacy-json" }
