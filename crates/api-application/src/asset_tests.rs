@@ -151,6 +151,7 @@ pub(crate) fn server() -> ServerUseCases {
         logos: Arc::new(MemoryLogos::default()),
         tenant_logos: Arc::new(MemoryTenantLogos::default()),
         samples: Arc::new(MemorySamples::default()),
+        sgd: Arc::new(MemorySgdStatus::default()),
         admins: fake.clone(),
         signers: Arc::new(StaticSigners::default()),
         sessions: Arc::new(DisabledSessions),

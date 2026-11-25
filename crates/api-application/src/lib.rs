@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use api_domain::{
     AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SecretBox, ServerCertificateRepository,
-    SignSessionStore, SignerAuthenticator, SigningProfileRepository, SystemLogoRepository,
-    TenantLogoRepository, TenantRepository, TenantSampleRepository,
+    SgdStatusRepository, SignSessionStore, SignerAuthenticator, SigningProfileRepository,
+    SystemLogoRepository, TenantLogoRepository, TenantRepository, TenantSampleRepository,
 };
 use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
@@ -22,6 +22,7 @@ mod receipts;
 mod samples;
 mod server_certs;
 mod sessions;
+mod sgd;
 mod tenant_logos;
 mod tenants;
 mod test_sign;
@@ -43,6 +44,10 @@ pub use receipts::{DeclaredUser, ReceiptCheck};
 pub use samples::{MAX_SAMPLE_BYTES, NewSample, validate_sample_pdf};
 pub use server_certs::UploadCertificate;
 pub use sessions::{NewSession, SESSION_TICKET_PREFIX, SessionTicket};
+pub use sgd::{
+    CertificateCounts, LogoSource, MAX_SGD_CHECKS_BYTES, SGD_NO_TENANT, SgdCertificate, SgdReport,
+    SgdSync, SgdSystem,
+};
 pub use tenants::normalize_issuer;
 pub use test_sign::{
     LogoOwner, TEST_REASON, TestCertificate, TestGuide, TestInput, TestLayout, TestRun,
@@ -101,6 +106,8 @@ pub struct ServerUseCases {
     pub tenant_logos: Arc<dyn TenantLogoRepository>,
     /// Per-entity sample PDFs for console test runs.
     pub samples: Arc<dyn TenantSampleRepository>,
+    /// Last status each entity's SGD reported (one per system key).
+    pub sgd: Arc<dyn SgdStatusRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
     /// End users behind a system (`X-Signer-Token`).
     pub signers: Arc<dyn SignerAuthenticator>,
@@ -135,5 +142,7 @@ mod asset_tests;
 mod console_tests;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod sgd_tests;
 #[cfg(test)]
 mod tests;

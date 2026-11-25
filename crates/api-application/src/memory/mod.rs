@@ -11,12 +11,14 @@ use td_domain::ports::BoxFuture;
 mod certificates;
 mod logos;
 mod sessions;
+mod sgd;
 mod tenant_assets;
 mod tenants;
 
 pub use certificates::MemoryCertificates;
 pub use logos::MemoryLogos;
 pub use sessions::{DisabledSessions, MemorySessions, StaticSigners};
+pub use sgd::MemorySgdStatus;
 pub use tenant_assets::{MemorySamples, MemoryTenantLogos};
 pub use tenants::MemoryTenants;
 
