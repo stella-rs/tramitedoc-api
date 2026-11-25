@@ -896,6 +896,112 @@ para las pruebas de la consola (`test-sign`) de los sistemas de su entidad:
 
 ---
 
+## Sincronización con el SGD (2.x)
+
+El SGD de cada entidad es interno (no se expone a internet), así que es él quien **empuja** su estado
+a tramitedoc y gestiona los certificados de su entidad con su **API key de sistema**
+(`Authorization: Bearer tda_…`, la misma autenticación que `POST /api/sign`).
+
+- Key inválida, revocada o expirada → 401 `API key inválida o inactiva`.
+- Key sin entidad (legada) → 403 `La credencial no pertenece a una entidad`.
+- Entidad desactivada → 403 `La entidad "<nombre>" está desactivada`.
+- Estas operaciones no se registran en `sign_audit` (la auditoría solo guarda firmas).
+
+### `PUT /api/sgd/status`
+
+Guarda (reemplaza) el último estado del sistema (tabla `sgd_status`, una fila por key, esquema `0010`)
+y responde lo que tramitedoc tiene para él. La IP del llamador (primer `X-Forwarded-For`,
+`X-Real-IP` o el par TCP) se guarda como `remote_ip`.
+
+```json
+{
+  "version": "2.3.0",
+  "app_url": "https://sgd.entidad.gob.pe",
+  "checks": { "db": "ok", "storage": { "ok": true } }
+}
+```
+
+| Campo     | Tipo   | Reglas                                                                      |
+| --------- | ------ | --------------------------------------------------------------------------- |
+| `version` | string | Opcional (por defecto `""`), ≤ 200 caracteres.                              |
+| `app_url` | string | URL `http://` o `https://` con host, o `""` (por defecto); ≤ 2048 caracteres. |
+| `checks`  | object | Cualquier objeto JSON (por defecto `{}`), ≤ 16 KB serializado.              |
+
+Errores: 422 si `checks` no es un objeto, pesa más de 16 KB, o `app_url` no es válida.
+
+Respuesta 200:
+
+```json
+{
+  "tenant": { "id": "…uuid…", "slug": "k3j9x0q2m8w1z5r7t4", "name": "Gobierno Regional" },
+  "key": { "id": "…uuid…", "name": "SGD" },
+  "logos": [
+    { "kind": "firma", "source": "system" },
+    { "kind": "membrete", "source": "tenant" }
+  ],
+  "certificates": { "total": 3, "active": 2, "expiring_30d": 1 },
+  "server_time": "2026-11-25T15:04:05.123456+00:00"
+}
+```
+
+- `logos`: el logo **efectivo** de cada tipo que exista, en el orden `firma`, `visto_bueno`,
+  `solo_logo`, `recibido`, `membrete`; `system` (propio del sistema) gana sobre `tenant` (heredado
+  de la entidad). Los PNG se leen con `GET /api/logos/{kind}`.
+- `certificates`: certificados **reales** (no de prueba) de la entidad: `total`, `active`
+  (`is_active`) y `expiring_30d` (activos, aún vigentes, que vencen en los próximos 30 días).
+
+### `GET /api/sgd/certificates`
+
+Certificados reales de la entidad de la key (los de prueba nunca aparecen), del más reciente al más
+antiguo, con el mismo formato que `GET /api/admin/certificates`:
+
+```json
+{ "certificates": [ { "id": "…", "name": "…", "subject": "…", "issuer": "…", "serial": "…",
+  "dni": "…", "not_before": "…", "not_after": "…", "allowed_subjects": [], "tenant_id": "…",
+  "is_test": false, "is_active": true, "created_at": "…", "last_used_at": null } ], "total": 1 }
+```
+
+### `POST /api/sgd/certificates`
+
+```json
+{ "name": "Firma del Gerente", "pfx_base64": "MIIK…", "password": "…", "allowed_subjects": ["<sub>"] }
+```
+
+Mismas comprobaciones y cifrado que la subida del administrador (vigencia, cadena de confianza,
+revocación; `.pfx` + contraseña sellados con `CERT_MASTER_KEY`). La entidad es siempre la de la key
+e `is_test` siempre `false` (`tenant_id`/`is_test` del body se ignoran). 201 con el certificado;
+422 si falta `name`/`pfx_base64`, no es base64 o el `.pfx` no abre; 403 si no es de confianza,
+está vencido o revocado; 409 si ya está registrado; 503 sin `CERT_MASTER_KEY`.
+
+### `PATCH /api/sgd/certificates/{id}`
+
+`{"name"?, "is_active"?, "allowed_subjects"?}` → el certificado actualizado. Solo esos campos: la
+entidad y el tipo no cambian.
+
+### `DELETE /api/sgd/certificates/{id}` → 204
+
+En `PATCH` y `DELETE`, un certificado de otra entidad, uno de prueba o un id inexistente responden
+igual: 404 `Certificado no encontrado`.
+
+### `GET /api/admin/tenants/{tenant_ref}/sgd-status` (admin)
+
+Con JWT de administrador. Lo último que reportó cada sistema de la entidad (UUID o slug) que haya
+reportado, del más reciente al más antiguo; `[]` si ninguno. 404 si la entidad no existe.
+
+```json
+{
+  "systems": [
+    {
+      "key_id": "…uuid…", "key_name": "SGD", "version": "2.3.0",
+      "app_url": "https://sgd.entidad.gob.pe", "checks": { "db": "ok" },
+      "remote_ip": "203.0.113.9", "reported_at": "2026-11-25T15:04:05.123456+00:00"
+    }
+  ]
+}
+```
+
+---
+
 ## Códigos de error
 
 | HTTP | `detail`                                                                     | Causa                                                                        |

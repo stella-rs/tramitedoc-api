@@ -16,6 +16,7 @@ mod extract;
 pub mod format;
 mod receipts;
 mod sessions;
+mod sgd;
 mod signing;
 mod test_templates;
 
@@ -24,7 +25,7 @@ use std::sync::Arc;
 use api_application::ServerUseCases;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 
@@ -63,6 +64,19 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
             get(certificates_admin::get)
                 .patch(certificates_admin::update)
                 .delete(certificates_admin::delete),
+        )
+        .route("/api/sgd/status", put(sgd::put_status))
+        .route(
+            "/api/sgd/certificates",
+            get(sgd::list_certificates).post(sgd::upload_certificate),
+        )
+        .route(
+            "/api/sgd/certificates/{id}",
+            patch(sgd::update_certificate).delete(sgd::delete_certificate),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/sgd-status",
+            get(sgd::admin_status),
         )
         .route("/api/sign-receipts", post(receipts::create))
         .route("/api/sign-sessions", post(sessions::create))

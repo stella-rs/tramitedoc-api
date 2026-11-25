@@ -6,6 +6,7 @@ pub use td_domain::{DomainError, Result};
 mod certificates;
 mod logos;
 mod sessions;
+mod sgd;
 mod signer;
 mod tenant_assets;
 mod tenants;
@@ -18,6 +19,7 @@ pub use logos::{
     LOGO_KINDS, NewSystemLogo, StoredLogo, SystemLogo, SystemLogoRepository, logo_kind_order,
 };
 pub use sessions::{SessionOptions, SessionStatus, SignSession, SignSessionStore};
+pub use sgd::{NewSgdStatus, SgdStatus, SgdStatusRepository};
 pub use signer::{SignerAuthenticator, SignerIdentity, StepUpReason, StepUpRequired};
 pub use tenant_assets::{
     NewTenantLogo, NewTenantSample, StoredSample, StoredTenantLogo, TenantLogo,

@@ -24,7 +24,7 @@ fn err(e: api_domain::DomainError) -> ApiError {
     map(e, Mapping::Sessions)
 }
 
-fn cert_json(c: &ServerCertificate) -> Value {
+pub(crate) fn cert_json(c: &ServerCertificate) -> Value {
     json!({
         "id": c.id, "name": c.name, "subject": c.subject, "issuer": c.issuer,
         "serial": c.serial, "dni": c.dni,

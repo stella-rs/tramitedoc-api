@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Sincronización con el SGD** (esquema `0010`, tabla `sgd_status`): el SGD de cada entidad (interno)
+  empuja a tramitedoc con su API key de sistema (key sin entidad → 403 `La credencial no pertenece
+  a una entidad`; entidad desactivada → 403):
+  - `PUT /api/sgd/status` (`version`, `app_url` http(s) o vacía, `checks` objeto ≤ 16 KB): guarda el
+    último estado del sistema con la IP del llamador y responde entidad, key, logos efectivos
+    (`source: system|tenant`), conteo de certificados reales (`total`, `active`, `expiring_30d`) y
+    `server_time`.
+  - `GET|POST /api/sgd/certificates`, `PATCH|DELETE /api/sgd/certificates/{id}`: los certificados
+    reales de su entidad, con la misma validación y cifrado que la subida del administrador (entidad
+    forzada, nunca de prueba); los de otra entidad o de prueba → 404.
+  - `GET /api/admin/tenants/{ref}/sgd-status` (admin): lo que reportó cada sistema de la entidad.
+
 - **Módulo «Firmar» de la consola**:
   - `POST /api/admin/test-sign-pdf`: firma en el servidor un PDF subido (≤ 20 MB) con un certificado
     de prueba (el indicado o el más reciente de la entidad `tenant`, o el incluido), sin auditoría,
