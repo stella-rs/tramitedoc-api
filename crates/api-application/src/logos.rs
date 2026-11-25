@@ -185,23 +185,39 @@ pub async fn resolve_logo(
     if opts.logo_content.is_some() || !opts.logo_url.trim().is_empty() {
         return None;
     }
+    let owner = (Some(key.id.as_str()), key.tenant_id.as_deref());
+    stored_logo(logos, tenant_logos, owner, kind, opts)
+        .await
+        .map(|(png, _)| png)
+}
+
+/// The stored logo of the effective kind: the system's (if any) > the entity's; with its source ("system"/"tenant").
+pub(crate) async fn stored_logo(
+    logos: &dyn SystemLogoRepository,
+    tenant_logos: &dyn TenantLogoRepository,
+    (key_id, tenant): (Option<&str>, Option<&str>),
+    kind: SignKind,
+    opts: &SignOptions,
+) -> Option<(Vec<u8>, &'static str)> {
     let logo_kind = logo_kind_for(kind, &opts.stamp_style, opts.visto_bueno)?;
     let fallback = |e: DomainError, owner: &str| {
         warn!("No se pudo leer el logo {logo_kind} {owner} ({e}); se usa el siguiente");
         None
     };
-    let own = match logos.get(&key.id, logo_kind).await {
-        Ok(found) => found.map(|(_, png)| png),
-        Err(e) => fallback(e, "del sistema"),
-    };
-    if own.is_some() {
-        return own;
+    if let Some(key_id) = key_id {
+        let own = match logos.get(key_id, logo_kind).await {
+            Ok(found) => found.map(|(_, png)| png),
+            Err(e) => fallback(e, "del sistema"),
+        };
+        if let Some(png) = own {
+            return Some((png, "system"));
+        }
     }
-    let tenant = key.tenant_id.as_deref()?;
-    match tenant_logos.get(tenant, logo_kind).await {
+    let found = match tenant_logos.get(tenant?, logo_kind).await {
         Ok(found) => found.map(|(_, png)| png),
         Err(e) => fallback(e, "de la entidad"),
-    }
+    };
+    found.map(|png| (png, "tenant"))
 }
 
 #[cfg(test)]

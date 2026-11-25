@@ -20,7 +20,7 @@ use super::server_certs::{TEST_CERT_FORBIDDEN, pack};
 use super::*;
 
 const NOW: i64 = 1_800_000_000;
-const A4: &[u8] = include_bytes!("../../../testdata/pdf/a4-3p.pdf");
+pub(crate) const A4: &[u8] = include_bytes!("../../../testdata/pdf/a4-3p.pdf");
 
 /// Ports these tests never reach (no signing, network or files); the vault seals as identity.
 struct Fake;
@@ -111,7 +111,7 @@ impl SecretBox for Fake {
     }
 }
 
-fn server() -> ServerUseCases {
+pub(crate) fn server() -> ServerUseCases {
     let fake = Arc::new(Fake);
     let validation = ValidationUseCases {
         files: fake.clone(),
@@ -167,7 +167,7 @@ fn server() -> ServerUseCases {
     }
 }
 
-async fn tenant(s: &ServerUseCases, name: &str) -> Tenant {
+pub(crate) async fn tenant(s: &ServerUseCases, name: &str) -> Tenant {
     s.tenants
         .insert(NewTenant {
             slug: format!("{:0<18}", name.to_ascii_lowercase()),
@@ -180,7 +180,7 @@ async fn tenant(s: &ServerUseCases, name: &str) -> Tenant {
         .unwrap()
 }
 
-async fn key(s: &ServerUseCases, tenant: Option<&Tenant>) -> ApiKey {
+pub(crate) async fn key(s: &ServerUseCases, tenant: Option<&Tenant>) -> ApiKey {
     s.keys
         .insert(NewApiKey {
             name: "SGD".into(),
@@ -195,7 +195,11 @@ async fn key(s: &ServerUseCases, tenant: Option<&Tenant>) -> ApiKey {
         .unwrap()
 }
 
-async fn profile(s: &ServerUseCases, owner: Option<&ApiKey>, name: &str) -> SigningProfile {
+pub(crate) async fn profile(
+    s: &ServerUseCases,
+    owner: Option<&ApiKey>,
+    name: &str,
+) -> SigningProfile {
     s.profiles
         .insert(NewSigningProfile {
             api_key_id: owner.map(|k| k.id.clone()),
@@ -217,7 +221,7 @@ async fn profile(s: &ServerUseCases, owner: Option<&ApiKey>, name: &str) -> Sign
         .unwrap()
 }
 
-async fn cert(
+pub(crate) async fn cert(
     s: &ServerUseCases,
     tenant: &Tenant,
     serial: &str,
@@ -252,14 +256,14 @@ fn sample(name: &str, profile: Option<&SigningProfile>, style: Option<&str>) -> 
     }
 }
 
-fn invalid<T: std::fmt::Debug>(r: Result<T>) -> String {
+pub(crate) fn invalid<T: std::fmt::Debug>(r: Result<T>) -> String {
     match r {
         Err(DomainError::InvalidParams(m)) => m,
         other => panic!("se esperaba InvalidParams: {other:?}"),
     }
 }
 
-fn forbidden<T: std::fmt::Debug>(r: Result<T>) -> String {
+pub(crate) fn forbidden<T: std::fmt::Debug>(r: Result<T>) -> String {
     match r {
         Err(DomainError::Forbidden(m)) => m,
         other => panic!("se esperaba Forbidden: {other:?}"),

@@ -1,6 +1,7 @@
 //! Server-mode REST API, 1.x FastAPI-compatible (`contracts/rest/session.json`), plus 2.x DNIe sign sessions.
 
 mod admin;
+mod admin_console;
 mod admin_logos;
 mod admin_profiles;
 mod admin_samples;
@@ -135,6 +136,11 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
             "/api/admin/keys/{key_id}/test-sign",
             post(admin_tests::test_sign),
         )
+        .route(
+            "/api/admin/test-sign-pdf",
+            post(admin_console::test_sign_pdf),
+        )
+        .route("/api/admin/validate-pdf", post(admin_console::validate_pdf))
         .route(
             "/api/admin/profiles",
             post(admin_profiles::create_profile).get(admin_profiles::list_profiles),

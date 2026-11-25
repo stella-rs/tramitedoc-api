@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use api_application::TestInput;
+use api_application::{LogoOwner, TestInput};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -184,8 +184,10 @@ pub(crate) async fn test_sign(
                 filename: &filename,
                 pfx: &cert.pfx,
                 pfx_password: &cert.password,
-                key: &key,
+                logos: LogoOwner::Key(&key),
+                logo_png: None,
                 stamp_style: &guide.stamp_style,
+                layout: Default::default(),
             },
         )
         .await;

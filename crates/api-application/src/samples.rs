@@ -30,14 +30,19 @@ pub struct NewSample {
 
 /// A parseable PDF within [`MAX_SAMPLE_BYTES`]; returns its page count.
 pub fn validate_sample_pdf(pdf: &[u8]) -> Result<usize> {
+    check_pdf(pdf, MAX_SAMPLE_BYTES, "La plantilla")
+}
+
+/// A parseable PDF of at least one page within `max` bytes; `noun` starts the messages.
+pub(crate) fn check_pdf(pdf: &[u8], max: usize, noun: &str) -> Result<usize> {
     if !pdf.starts_with(b"%PDF") {
-        return Err(DomainError::invalid("La plantilla debe ser un PDF"));
+        return Err(DomainError::invalid(format!("{noun} debe ser un PDF")));
     }
-    if pdf.len() > MAX_SAMPLE_BYTES {
+    if pdf.len() > max {
         return Err(DomainError::invalid(format!(
-            "La plantilla pesa {} MB; el máximo es {} MB",
+            "{noun} pesa {} MB; el máximo es {} MB",
             pdf.len().div_ceil(1024 * 1024),
-            MAX_SAMPLE_BYTES / (1024 * 1024)
+            max / (1024 * 1024)
         )));
     }
     let doc = td_pades::PdfDocument::parse(pdf)
@@ -56,7 +61,7 @@ fn clean_name(raw: &str) -> Result<String> {
 }
 
 /// Trimmed, non-empty and ending in `.pdf`.
-fn clean_filename(raw: Option<&str>, name: &str) -> String {
+pub(crate) fn clean_filename(raw: Option<&str>, name: &str) -> String {
     let base = raw.map(str::trim).filter(|f| !f.is_empty()).unwrap_or(name);
     if base.to_ascii_lowercase().ends_with(".pdf") {
         base.to_string()

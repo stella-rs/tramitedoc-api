@@ -664,6 +664,68 @@ esa entidad (`{"id", "name", "description", "pages", "size_bytes", "expect": "si
 "tenant", "profile_id", "stamp_style"}`) y llena `tenant_certificates`: `[{"id", "subject",
 "not_after"}]`, sus certificados de prueba activos (sin `?tenant`, `[]`).
 
+### Firmar un PDF subido con certificado de prueba: `POST /api/admin/test-sign-pdf`
+
+Módulo **Firmar** de la consola, opción «Certificado de prueba»: firma en el servidor un PDF subido
+por el administrador solo para ver dónde queda el sello, y valida el resultado (sin auditoría, nada
+se guarda). Las firmas reales se hacen con el agente local del usuario.
+
+```json
+{
+  "pdf_base64": "JVBER… o data:application/pdf;base64,JVBER…",
+  "filename": "oficio.pdf",
+  "tenant": "<uuid o slug opcional>",
+  "certificate_id": "<uuid opcional>",
+  "logo_png_base64": "<PNG opcional>",
+  "profile_id": "<uuid opcional>",
+  "stamp_style": "recibido",
+  "stamp_x": 120, "stamp_y": 300,
+  "page_mode": "first", "pages": [1],
+  "motivo": "Prueba", "cargo": "Jefe de área", "lugar": "Lima"
+}
+```
+
+- **PDF** (obligatorio): base64 o URL `data:`; ≤ 20 MB, legible y con páginas (si no → 422).
+  `filename` por defecto `documento.pdf` (se agrega `.pdf` si falta).
+- **`tenant`** (UUID o slug de la entidad; inexistente → 404): habilita sus logos y sus
+  certificados de prueba.
+- **Certificado**: `certificate_id` debe ser un [certificado de prueba](#certificados-de-prueba)
+  activo de `tenant` (requiere `tenant`, si no → 422; real, de otra entidad o desactivado → 403;
+  inexistente → 404). Sin él: el certificado de prueba activo más reciente de la entidad; sin
+  `tenant` o si no tiene, el incluido (`testdata/pki/fir.p12`).
+- **Perfil**: `profile_id` global o de un sistema de `tenant` (otro → 403; inexistente → 404).
+  Sin perfil: `stamp_style` (`firma`, `visto_bueno`, `solo_logo`, `recibido`; otro → 422) y los
+  valores por defecto de `/api/sign` (`motivo` «Prueba de firma», `page_mode` `all`).
+- **Posición y páginas**: `stamp_x`, `stamp_y`, `page_mode` (`first`, `last`, `all`, `list`; otro
+  → 422) y `pages`, con el mismo significado que en [`/api/sign`](#post-apisign); con perfil, los
+  vacíos/cero toman los del perfil. `motivo`, `cargo` y `lugar` igual.
+- **Logo**: `logo_png_base64` (PNG ≤ 512 KB y ≤ 2000 px, validado como los logos guardados; inválido
+  → 422; solo para esta firma, nunca se guarda) > `logo_url` del perfil > logo de la entidad del
+  tipo efectivo > logo por defecto del servidor.
+
+Respuesta `200` una vez hecha la prueba (también si la firma falla: `ok: false` y `error`):
+
+```json
+{
+  "ok": true, "error": null, "filename": "oficio.pdf", "pdf_base64": "JVBER…",
+  "pages_stamped": 1, "stamp_style": "recibido", "duration_ms": 640,
+  "certificate": {"id": null, "subject": "…", "source": "builtin"},
+  "logo_source": "upload",
+  "validation": { … }
+}
+```
+
+`certificate.source`: `builtin` (`id: null`) o `tenant`. `logo_source`: `upload`, `tenant`,
+`default` o `profile` (el perfil trae `logo_url`). `validation` tiene la forma de
+`POST /api/validate` (`null` si no firmó).
+
+### Validar un PDF subido: `POST /api/admin/validate-pdf`
+
+Body `{"pdf_base64": "…"}` (base64 o URL `data:`; ≤ 20 MB, PDF legible; si no → 422). Responde lo
+mismo que `POST /api/validate` (`{"valid", "count", "message", "signatures": [...]}`), con las
+anclas de confianza y la TSL del servidor: una firma hecha con un certificado de prueba aparece como
+no confiable, como es de esperar. Un PDF sin firmas → `count: 0`.
+
 ---
 
 ## Logos del sistema (2.x)

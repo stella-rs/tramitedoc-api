@@ -13,6 +13,7 @@ use td_application::{SigningUseCases, ValidationUseCases};
 
 mod admin;
 mod client;
+mod console_sign;
 mod keys;
 mod logos;
 pub mod memory;
@@ -26,6 +27,7 @@ mod tenants;
 mod test_sign;
 
 pub use client::{SignContext, SignError};
+pub use console_sign::{ConsoleRun, ConsoleSign, MAX_CONSOLE_PDF_BYTES, validate_console_pdf};
 pub use keys::{
     INVALID_KEY, KEY_PREFIX, SLUG_LEN, check_key_id, generate_key, generate_slug, hash_key,
     is_slug, url_host,
@@ -42,7 +44,9 @@ pub use samples::{MAX_SAMPLE_BYTES, NewSample, validate_sample_pdf};
 pub use server_certs::UploadCertificate;
 pub use sessions::{NewSession, SESSION_TICKET_PREFIX, SessionTicket};
 pub use tenants::normalize_issuer;
-pub use test_sign::{TEST_REASON, TestCertificate, TestGuide, TestInput, TestRun};
+pub use test_sign::{
+    LogoOwner, TEST_REASON, TestCertificate, TestGuide, TestInput, TestLayout, TestRun,
+};
 
 /// Source of a document on the server.
 #[derive(Debug, Clone)]
@@ -127,6 +131,8 @@ impl ServerUseCases {
 
 #[cfg(test)]
 mod asset_tests;
+#[cfg(test)]
+mod console_tests;
 #[cfg(test)]
 mod profile_tests;
 #[cfg(test)]

@@ -30,8 +30,8 @@ pub(crate) fn sample_json(s: &TenantSample) -> Value {
     })
 }
 
-/// Plain base64 or a `data:…;base64,` URL (browser FileReader).
-fn decode_pdf(raw: &str) -> ApiResult<Vec<u8>> {
+/// Plain base64 or a `data:…;base64,` URL (browser FileReader); 422 naming `field` otherwise.
+pub(crate) fn decode_base64(raw: &str, field: &str) -> ApiResult<Vec<u8>> {
     let b64 = raw.trim();
     let b64 = match b64.strip_prefix("data:") {
         Some(rest) => rest.split_once(";base64,").map_or(rest, |(_, data)| data),
@@ -40,7 +40,7 @@ fn decode_pdf(raw: &str) -> ApiResult<Vec<u8>> {
     STANDARD.decode(b64).map_err(|_| {
         ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "pdf_base64 no es base64 válido",
+            format!("{field} no es base64 válido"),
         )
     })
 }
@@ -84,7 +84,7 @@ pub(crate) async fn create(
 ) -> ApiResult<Response> {
     admin(&api, &token).await?;
     let b: CreateBody = raw.parse()?;
-    let pdf = decode_pdf(&b.pdf_base64)?;
+    let pdf = decode_base64(&b.pdf_base64, "pdf_base64")?;
     let sample = api
         .server
         .create_sample(

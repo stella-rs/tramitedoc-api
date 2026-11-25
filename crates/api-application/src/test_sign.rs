@@ -6,7 +6,7 @@ use td_domain::{DomainError, Result};
 
 use super::ServerUseCases;
 use super::keys::is_uuid;
-use super::logos::logo_kind_for;
+use super::logos::{logo_kind_for, stored_logo};
 use super::profiles::{apply_profile, check_stamp_style, signing_for_level};
 use super::samples::sample_not_found;
 
@@ -19,6 +19,31 @@ pub struct TestRun {
     pub stamp_style: String,
     pub signed: Result<SignedDocument>,
     pub validation: Option<Result<Vec<ValidatedSignature>>>,
+    /// Where the logo came from: "upload", "profile", "system", "tenant" or "default".
+    pub logo_source: &'static str,
+}
+
+/// Whose stored logos a test run falls back to.
+#[derive(Debug, Clone, Copy)]
+pub enum LogoOwner<'a> {
+    /// A system: its own logos, then its entity's.
+    Key(&'a ApiKey),
+    /// An entity id: only its logos.
+    Tenant(&'a str),
+    /// Only the server default.
+    Default,
+}
+
+/// Request fields of a test run; empty/zero/absent = the profile's or `/api/sign`'s defaults.
+#[derive(Debug, Clone, Default)]
+pub struct TestLayout {
+    pub motivo: Option<String>,
+    pub cargo: String,
+    pub lugar: String,
+    pub stamp_x: f64,
+    pub stamp_y: f64,
+    pub page_mode: Option<String>,
+    pub pages: Vec<i64>,
 }
 
 /// Template and certificate to sign with, both in memory.
@@ -27,10 +52,13 @@ pub struct TestInput<'a> {
     pub filename: &'a str,
     pub pfx: &'a [u8],
     pub pfx_password: &'a str,
-    /// System whose stored logos (or its entity's) apply.
-    pub key: &'a ApiKey,
+    /// Stored logos that apply when neither `logo_png` nor the profile gives one.
+    pub logos: LogoOwner<'a>,
+    /// One-off PNG (already validated) that beats every other logo; never stored.
+    pub logo_png: Option<&'a [u8]>,
     /// Used only without a profile (the profile's style applies otherwise); empty = "firma".
     pub stamp_style: &'a str,
+    pub layout: TestLayout,
 }
 
 /// Profile and stamp style a test run uses.
@@ -102,6 +130,17 @@ impl ServerUseCases {
         certificate_id: Option<&str>,
         builtin: (&[u8], &str),
     ) -> Result<TestCertificate> {
+        self.test_certificate_in(key.tenant_id.as_deref(), certificate_id, builtin)
+            .await
+    }
+
+    /// Like [`Self::test_certificate`] for an entity id (`None`: only `builtin`; a `certificate_id` is then Forbidden).
+    pub async fn test_certificate_in(
+        &self,
+        tenant: Option<&str>,
+        certificate_id: Option<&str>,
+        builtin: (&[u8], &str),
+    ) -> Result<TestCertificate> {
         let chosen = match certificate_id.map(str::trim).filter(|c| !c.is_empty()) {
             Some(raw) => {
                 let id = raw.to_ascii_lowercase();
@@ -116,9 +155,9 @@ impl ServerUseCases {
                         "Las pruebas solo usan certificados de prueba (is_test)",
                     ));
                 }
-                if key.tenant_id.is_none() || cert.tenant_id != key.tenant_id {
+                if tenant.is_none() || cert.tenant_id.as_deref() != tenant {
                     return Err(DomainError::forbidden(
-                        "El certificado de prueba no pertenece a la entidad del sistema",
+                        "El certificado de prueba no pertenece a la entidad",
                     ));
                 }
                 if !cert.is_active {
@@ -126,7 +165,7 @@ impl ServerUseCases {
                 }
                 Some(cert)
             }
-            None => match &key.tenant_id {
+            None => match tenant {
                 Some(t) => self.tenant_test_certificates(t).await?.into_iter().next(),
                 None => None,
             },
@@ -159,23 +198,27 @@ impl ServerUseCases {
         profile: Option<&SigningProfile>,
         input: TestInput<'_>,
     ) -> TestRun {
+        let profiled = profile.is_some();
+        let or = |v: Option<String>, default: &str| {
+            v.map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| if profiled { "" } else { default }.into())
+        };
+        let layout = input.layout;
         let mut opts = SignOptions {
             filename: input.filename.to_string(),
             content: Some(input.pdf.to_vec()),
             pfx_content: Some(input.pfx.to_vec()),
             pfx_password: input.pfx_password.to_string(),
             // Same defaults as `/api/sign`: empty when a profile fills them.
-            motivo: if profile.is_some() {
-                String::new()
-            } else {
-                TEST_REASON.into()
-            },
-            page_mode: if profile.is_some() {
-                String::new()
-            } else {
-                "all".into()
-            },
-            stamp_style: if profile.is_some() {
+            motivo: or(layout.motivo, TEST_REASON),
+            cargo: layout.cargo.trim().to_string(),
+            lugar: layout.lugar.trim().to_string(),
+            stamp_x: layout.stamp_x,
+            stamp_y: layout.stamp_y,
+            page_mode: or(layout.page_mode, "all").to_ascii_lowercase(),
+            pages: layout.pages,
+            stamp_style: if profiled {
                 String::new()
             } else {
                 input.stamp_style.trim().to_ascii_lowercase()
@@ -186,12 +229,7 @@ impl ServerUseCases {
             apply_profile(&mut opts, SignKind::Document, p);
             signing_for_level(&self.signing, &p.signature_level)
         });
-        if let Some(png) = self
-            .resolve_logo(input.key, SignKind::Document, &opts)
-            .await
-        {
-            opts.logo_content = Some(png);
-        }
+        let logo_source = self.test_logo(&mut opts, input.logos, input.logo_png).await;
         let stamp_style = logo_kind_for(SignKind::Document, &opts.stamp_style, opts.visto_bueno)
             .unwrap_or_default()
             .to_string();
@@ -208,6 +246,43 @@ impl ServerUseCases {
             stamp_style,
             signed,
             validation,
+            logo_source,
+        }
+    }
+
+    /// Logo precedence of a test run: `upload` > the profile's URL > stored (system, entity) > server default.
+    pub(crate) async fn test_logo(
+        &self,
+        opts: &mut SignOptions,
+        owner: LogoOwner<'_>,
+        upload: Option<&[u8]>,
+    ) -> &'static str {
+        if let Some(png) = upload {
+            opts.logo_content = Some(png.to_vec());
+            return "upload";
+        }
+        if !opts.logo_url.trim().is_empty() {
+            return "profile";
+        }
+        let ids = match owner {
+            LogoOwner::Key(k) => (Some(k.id.as_str()), k.tenant_id.as_deref()),
+            LogoOwner::Tenant(t) => (None, Some(t)),
+            LogoOwner::Default => return "default",
+        };
+        let found = stored_logo(
+            self.logos.as_ref(),
+            self.tenant_logos.as_ref(),
+            ids,
+            SignKind::Document,
+            opts,
+        )
+        .await;
+        match found {
+            Some((png, source)) => {
+                opts.logo_content = Some(png);
+                source
+            }
+            None => "default",
         }
     }
 }

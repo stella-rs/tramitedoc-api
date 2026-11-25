@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Módulo «Firmar» de la consola**:
+  - `POST /api/admin/test-sign-pdf`: firma en el servidor un PDF subido (≤ 20 MB) con un certificado
+    de prueba (el indicado o el más reciente de la entidad `tenant`, o el incluido), sin auditoría,
+    para ver la posición del sello; acepta perfil o `stamp_style`, `stamp_x`/`stamp_y`, `page_mode`,
+    `pages`, `motivo`, `cargo`, `lugar` y un logo PNG de un solo uso (`logo_png_base64` > entidad >
+    servidor). Responde `ok`, el PDF firmado, `certificate`, `logo_source` y la validación.
+  - `POST /api/admin/validate-pdf`: valida un PDF subido con la misma respuesta que `/api/validate`.
+  - `test-sign` comparte el motor: `TestInput` admite logo de un solo uso, entidad en vez de sistema
+    y los campos de posición/páginas/motivo.
 - **Recursos por entidad** (esquema `0009`):
   - **Logos de la entidad** (`/api/admin/tenants/{ref}/logos*`, tabla `tenant_logos`): mismos tipos y
     validación que los del sistema. Al firmar y en `GET /api/logos/{kind}`, un sistema sin logo
