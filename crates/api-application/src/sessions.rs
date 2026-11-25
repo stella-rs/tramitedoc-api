@@ -97,7 +97,7 @@ impl ServerUseCases {
                 ..Default::default()
             };
             options.logo_png = self
-                .resolve_logo(&key.id, td_application::SignKind::Document, &probe)
+                .resolve_logo(key, td_application::SignKind::Document, &probe)
                 .await;
         }
 

@@ -35,6 +35,7 @@ impl ServerCertificateRepository for MemoryCertificates {
             not_after: c.not_after,
             allowed_subjects: c.allowed_subjects,
             tenant_id: c.tenant_id,
+            is_test: c.is_test,
             is_active: true,
             created_at: now(),
             last_used_at: None,
@@ -78,6 +79,9 @@ impl ServerCertificateRepository for MemoryCertificates {
             }
             if let Some(t) = &u.tenant_id {
                 c.tenant_id = t.clone();
+            }
+            if let Some(t) = u.is_test {
+                c.is_test = t;
             }
             c.clone()
         });

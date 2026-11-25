@@ -5,7 +5,7 @@ use std::sync::Arc;
 use api_domain::{
     AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SecretBox, ServerCertificateRepository,
     SignSessionStore, SignerAuthenticator, SigningProfileRepository, SystemLogoRepository,
-    TenantRepository,
+    TenantLogoRepository, TenantRepository, TenantSampleRepository,
 };
 use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
@@ -18,8 +18,10 @@ mod logos;
 pub mod memory;
 mod profiles;
 mod receipts;
+mod samples;
 mod server_certs;
 mod sessions;
+mod tenant_logos;
 mod tenants;
 mod test_sign;
 
@@ -36,10 +38,11 @@ pub use profiles::{
     signing_for_level, validate_profile,
 };
 pub use receipts::{DeclaredUser, ReceiptCheck};
+pub use samples::{MAX_SAMPLE_BYTES, NewSample, validate_sample_pdf};
 pub use server_certs::UploadCertificate;
 pub use sessions::{NewSession, SESSION_TICKET_PREFIX, SessionTicket};
 pub use tenants::normalize_issuer;
-pub use test_sign::{TEST_REASON, TestInput, TestRun};
+pub use test_sign::{TEST_REASON, TestCertificate, TestGuide, TestInput, TestRun};
 
 /// Source of a document on the server.
 #[derive(Debug, Clone)]
@@ -90,6 +93,10 @@ pub struct ServerUseCases {
     pub profiles: Arc<dyn SigningProfileRepository>,
     /// Per-system stamp logos (one PNG per kind).
     pub logos: Arc<dyn SystemLogoRepository>,
+    /// Per-entity logos, inherited by its systems that lack one of that kind.
+    pub tenant_logos: Arc<dyn TenantLogoRepository>,
+    /// Per-entity sample PDFs for console test runs.
+    pub samples: Arc<dyn TenantSampleRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
     /// End users behind a system (`X-Signer-Token`).
     pub signers: Arc<dyn SignerAuthenticator>,
@@ -118,6 +125,8 @@ impl ServerUseCases {
     }
 }
 
+#[cfg(test)]
+mod asset_tests;
 #[cfg(test)]
 mod profile_tests;
 #[cfg(test)]

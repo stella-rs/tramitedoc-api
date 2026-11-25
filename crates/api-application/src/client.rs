@@ -159,7 +159,7 @@ impl ServerUseCases {
             apply_profile(&mut o, kind, p);
             signing_for_level(&self.signing, &p.signature_level)
         });
-        if let Some(png) = self.resolve_logo(&key.id, kind, &o).await {
+        if let Some(png) = self.resolve_logo(key, kind, &o).await {
             o.logo_content = Some(png);
         }
         // A UUID `certificate_id` is a server certificate (the server has no DNIe or OS store).

@@ -26,14 +26,23 @@ pub struct UploadCertificate {
     pub allowed_subjects: Vec<String>,
     /// Entity (UUID or slug) whose users may use it; `None` = users of the global issuer.
     pub tenant: Option<String>,
+    /// Console test runs only (chain trust not required); needs `tenant`.
+    pub is_test: bool,
 }
 
 fn not_found() -> DomainError {
     DomainError::not_found("Certificado no encontrado")
 }
 
+fn test_needs_tenant() -> DomainError {
+    DomainError::invalid("Un certificado de prueba debe pertenecer a una entidad")
+}
+
+/// Message when a test certificate reaches a real signing path.
+pub(crate) const TEST_CERT_FORBIDDEN: &str = "Es un certificado de prueba: solo sirve para las pruebas de la consola, no para firmar documentos";
+
 /// `[password length u32 BE][password][pfx]`, the plaintext that gets sealed.
-fn pack(password: &str, pfx: &[u8]) -> Vec<u8> {
+pub(crate) fn pack(password: &str, pfx: &[u8]) -> Vec<u8> {
     let mut out = (password.len() as u32).to_be_bytes().to_vec();
     out.extend_from_slice(password.as_bytes());
     out.extend_from_slice(pfx);
@@ -97,11 +106,23 @@ impl ServerUseCases {
             return Err(DomainError::invalid("name es requerido"));
         }
         let tenant_id = self.tenant_id_of(req.tenant.as_deref()).await?;
+        if req.is_test && tenant_id.is_none() {
+            return Err(test_needs_tenant());
+        }
         let signer = self
             .pkcs12
             .open(&req.pfx, &req.password)
             .map_err(|e| DomainError::invalid(format!("No se pudo abrir el .pfx: {e}")))?;
-        let leaf = self.check_certificate(signer.certificate_chain()).await?;
+        let chain = signer.certificate_chain();
+        // A test certificate usually comes from a test CA: never trusted, never used for real signatures.
+        let leaf = if req.is_test {
+            let der = chain
+                .first()
+                .ok_or_else(|| DomainError::invalid("el .pfx no trae certificado"))?;
+            ParsedCert::from_der(&der.0)?
+        } else {
+            self.check_certificate(chain).await?
+        };
         let sealed = self.vault.seal(&pack(&req.password, &req.pfx))?;
         self.certificates
             .insert(NewServerCertificate {
@@ -114,21 +135,53 @@ impl ServerUseCases {
                 not_after: leaf.not_after() * 1_000_000,
                 allowed_subjects: clean(req.allowed_subjects),
                 tenant_id,
+                is_test: req.is_test,
                 sealed,
             })
             .await
     }
 
-    /// Every certificate, or only those of an entity (UUID or slug).
-    pub async fn list_certificates(&self, tenant: Option<&str>) -> Result<Vec<ServerCertificate>> {
-        let all = self.certificates.list().await?;
-        match self.tenant_id_of(tenant).await? {
-            Some(id) => Ok(all
-                .into_iter()
-                .filter(|c| c.tenant_id.as_deref() == Some(id.as_str()))
-                .collect()),
-            None => Ok(all),
-        }
+    /// Every certificate, or only those of an entity (UUID or slug) and/or of one kind (test or real).
+    pub async fn list_certificates(
+        &self,
+        tenant: Option<&str>,
+        is_test: Option<bool>,
+    ) -> Result<Vec<ServerCertificate>> {
+        let tenant_id = self.tenant_id_of(tenant).await?;
+        Ok(self
+            .certificates
+            .list()
+            .await?
+            .into_iter()
+            .filter(|c| tenant_id.is_none() || c.tenant_id == tenant_id)
+            .filter(|c| is_test.is_none_or(|t| c.is_test == t))
+            .collect())
+    }
+
+    /// Active test certificates of an entity (by id), most recent first.
+    pub(crate) async fn tenant_test_certificates(
+        &self,
+        tenant_id: &str,
+    ) -> Result<Vec<ServerCertificate>> {
+        Ok(self
+            .certificates
+            .list()
+            .await?
+            .into_iter()
+            .filter(|c| c.is_test && c.is_active && c.tenant_id.as_deref() == Some(tenant_id))
+            .collect())
+    }
+
+    /// Active test certificates of an entity (UUID or slug), for the console.
+    pub async fn test_certificates_of(&self, tenant_ref: &str) -> Result<Vec<ServerCertificate>> {
+        let tenant = self.get_tenant(tenant_ref).await?;
+        self.tenant_test_certificates(&tenant.id).await
+    }
+
+    /// The decrypted (password, `.pfx`) of a stored certificate.
+    pub(crate) async fn unseal(&self, id: &str) -> Result<(String, Vec<u8>)> {
+        let sealed = self.certificates.sealed(id).await?.ok_or_else(not_found)?;
+        unpack(&self.vault.open(&sealed)?)
     }
 
     pub async fn get_certificate(&self, id: &str) -> Result<ServerCertificate> {
@@ -143,13 +196,24 @@ impl ServerUseCases {
         id: &str,
         mut update: ServerCertificateUpdate,
     ) -> Result<ServerCertificate> {
-        self.get_certificate(id).await?;
+        let current = self.get_certificate(id).await?;
         update.allowed_subjects = update.allowed_subjects.map(clean);
         if let Some(Some(reference)) = &update.tenant_id {
             update.tenant_id = Some(self.tenant_id_of(Some(reference)).await?);
         }
         if update.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
             return Err(DomainError::invalid("name no puede estar vacío"));
+        }
+        let is_test = update.is_test.unwrap_or(current.is_test);
+        let tenant_id = update.tenant_id.clone().unwrap_or(current.tenant_id);
+        if is_test && tenant_id.is_none() {
+            return Err(test_needs_tenant());
+        }
+        // Turning a test certificate into a real one: it must pass the checks a real upload does.
+        if current.is_test && !is_test {
+            let (password, pfx) = self.unseal(id).await?;
+            let opened = self.pkcs12.open(&pfx, &password)?;
+            self.check_certificate(opened.certificate_chain()).await?;
         }
         self.certificates
             .update(id, &update)
@@ -172,7 +236,7 @@ impl ServerUseCases {
             .list()
             .await?
             .into_iter()
-            .filter(|c| c.is_active && c.usable_by(signer))
+            .filter(|c| c.is_active && !c.is_test && c.usable_by(signer))
             .collect())
     }
 
@@ -210,18 +274,16 @@ impl ServerUseCases {
             return Err(step_up.into());
         }
         let cert = self.get_certificate(&opts.certificate_id).await?;
+        if cert.is_test {
+            return Err(DomainError::forbidden(TEST_CERT_FORBIDDEN).into());
+        }
         if !cert.is_active {
             return Err(DomainError::forbidden("El certificado está desactivado").into());
         }
         if !cert.usable_by(signer) {
             return Err(DomainError::forbidden("El certificado no pertenece al usuario").into());
         }
-        let sealed = self
-            .certificates
-            .sealed(&cert.id)
-            .await?
-            .ok_or_else(not_found)?;
-        let (password, pfx) = unpack(&self.vault.open(&sealed)?)?;
+        let (password, pfx) = self.unseal(&cert.id).await?;
         let opened = self.pkcs12.open(&pfx, &password)?;
         self.check_certificate(opened.certificate_chain()).await?;
         opts.pfx_content = Some(pfx);

@@ -1,6 +1,9 @@
 //! Per-system logos: admin upload (validated PNG) and the fallback logo a signature uses.
 
-use api_domain::{ApiKey, LOGO_KINDS, NewSystemLogo, SystemLogo, SystemLogoRepository};
+use api_domain::{
+    ApiKey, LOGO_KINDS, NewSystemLogo, SystemLogo, SystemLogoRepository, TenantLogo,
+    TenantLogoRepository,
+};
 use sha2::{Digest, Sha256};
 use td_application::{SignKind, SignOptions};
 use td_domain::{DomainError, Result};
@@ -15,7 +18,7 @@ pub const MAX_LOGO_BYTES: usize = 512 * 1024;
 pub const MAX_LOGO_SIDE: u32 = 2000;
 const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
-fn not_found() -> DomainError {
+pub(crate) fn not_found() -> DomainError {
     DomainError::not_found("Logo no encontrado")
 }
 
@@ -84,9 +87,14 @@ impl ServerUseCases {
         Ok(self.get_key_by_ref(key_ref).await?.0)
     }
 
-    pub async fn list_logos(&self, key_ref: &str) -> Result<Vec<SystemLogo>> {
+    /// The key's own logos and those it inherits from its entity (empty without one).
+    pub async fn list_logos(&self, key_ref: &str) -> Result<(Vec<SystemLogo>, Vec<TenantLogo>)> {
         let key = self.logo_key(key_ref).await?;
-        self.logos.list(&key.id).await
+        let inherited = match &key.tenant_id {
+            Some(t) => self.tenant_logos.list(t).await?,
+            None => Vec::new(),
+        };
+        Ok((self.logos.list(&key.id).await?, inherited))
     }
 
     /// Metadata and PNG; NotFound when the key has none of that kind.
@@ -121,10 +129,21 @@ impl ServerUseCases {
         Ok(logo)
     }
 
-    /// The calling system's own logo of `kind` (API key auth, read-only); NotFound when it has none.
-    pub async fn own_logo(&self, key: &ApiKey, kind: &str) -> Result<(SystemLogo, Vec<u8>)> {
+    /// The calling system's logo of `kind`, else its entity's (API key auth, read-only): (sha256, PNG).
+    pub async fn own_logo(&self, key: &ApiKey, kind: &str) -> Result<(String, Vec<u8>)> {
         let kind = check_logo_kind(kind)?;
-        self.logos.get(&key.id, kind).await?.ok_or_else(not_found)
+        if let Some((logo, png)) = self.logos.get(&key.id, kind).await? {
+            return Ok((logo.sha256, png));
+        }
+        let Some(tenant) = &key.tenant_id else {
+            return Err(not_found());
+        };
+        let (logo, png) = self
+            .tenant_logos
+            .get(tenant, kind)
+            .await?
+            .ok_or_else(not_found)?;
+        Ok((logo.sha256, png))
     }
 
     pub async fn delete_logo(&self, key_ref: &str, kind: &str) -> Result<()> {
@@ -137,21 +156,29 @@ impl ServerUseCases {
         Ok(())
     }
 
-    /// [`resolve_logo`] with this server's logo repository.
+    /// [`resolve_logo`] with this server's logo repositories.
     pub async fn resolve_logo(
         &self,
-        api_key_id: &str,
+        key: &ApiKey,
         kind: SignKind,
         opts: &SignOptions,
     ) -> Option<Vec<u8>> {
-        resolve_logo(self.logos.as_ref(), api_key_id, kind, opts).await
+        resolve_logo(
+            self.logos.as_ref(),
+            self.tenant_logos.as_ref(),
+            key,
+            kind,
+            opts,
+        )
+        .await
     }
 }
 
-/// Logo precedence: request/profile `logo_url` (merged in `opts`) > stored logo of the kind > server default.
+/// Logo precedence: request/profile logo (merged in `opts`) > the system's of the kind > its entity's > server default.
 pub async fn resolve_logo(
     logos: &dyn SystemLogoRepository,
-    api_key_id: &str,
+    tenant_logos: &dyn TenantLogoRepository,
+    key: &ApiKey,
     kind: SignKind,
     opts: &SignOptions,
 ) -> Option<Vec<u8>> {
@@ -159,21 +186,29 @@ pub async fn resolve_logo(
         return None;
     }
     let logo_kind = logo_kind_for(kind, &opts.stamp_style, opts.visto_bueno)?;
-    match logos.get(api_key_id, logo_kind).await {
+    let fallback = |e: DomainError, owner: &str| {
+        warn!("No se pudo leer el logo {logo_kind} {owner} ({e}); se usa el siguiente");
+        None
+    };
+    let own = match logos.get(&key.id, logo_kind).await {
         Ok(found) => found.map(|(_, png)| png),
-        Err(e) => {
-            warn!(
-                "No se pudo leer el logo {logo_kind} del sistema ({e}); se usa el logo por defecto"
-            );
-            None
-        }
+        Err(e) => fallback(e, "del sistema"),
+    };
+    if own.is_some() {
+        return own;
+    }
+    let tenant = key.tenant_id.as_deref()?;
+    match tenant_logos.get(tenant, logo_kind).await {
+        Ok(found) => found.map(|(_, png)| png),
+        Err(e) => fallback(e, "de la entidad"),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::memory::MemoryLogos;
+    use crate::memory::{MemoryLogos, MemoryTenantLogos};
+    use api_domain::NewTenantLogo;
 
     /// Minimal valid RGBA PNG of `w`×`h`.
     pub(crate) fn png_of(w: u32, h: u32) -> Vec<u8> {
@@ -262,6 +297,21 @@ mod tests {
         assert!(!now(repo.delete("k", "firma")).unwrap());
     }
 
+    pub(crate) fn key(id: &str, tenant: Option<&str>) -> ApiKey {
+        ApiKey {
+            id: id.into(),
+            slug: String::new(),
+            name: "SGD".into(),
+            is_active: true,
+            check_domains: false,
+            require_signer: false,
+            tenant_id: tenant.map(Into::into),
+            created_at: 0,
+            last_used_at: None,
+            expires_at: None,
+        }
+    }
+
     #[tokio::test]
     async fn resolution_order() {
         let repo = MemoryLogos::default();
@@ -269,8 +319,10 @@ mod tests {
             store(&repo, k, k.as_bytes().to_vec());
         }
         let repo = &repo;
+        let none = &MemoryTenantLogos::default();
+        let k = &key("k", None);
         let pick = |opts: SignOptions, kind: SignKind| async move {
-            resolve_logo(repo, "k", kind, &opts)
+            resolve_logo(repo, none, k, kind, &opts)
                 .await
                 .map(|b| String::from_utf8(b).unwrap())
         };
@@ -316,5 +368,70 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(pick(solo, d).await, None);
+    }
+
+    #[tokio::test]
+    async fn system_then_tenant_then_default() {
+        let system = MemoryLogos::default();
+        store(&system, "firma", b"sistema".to_vec());
+        let tenant = MemoryTenantLogos::default();
+        for kind in ["firma", "recibido"] {
+            tenant
+                .upsert(NewTenantLogo {
+                    tenant_id: "t".into(),
+                    kind: kind.into(),
+                    png: format!("entidad-{kind}").into_bytes(),
+                    sha256: String::new(),
+                    width: 1,
+                    height: 1,
+                })
+                .await
+                .unwrap();
+        }
+        let pick = |key: ApiKey, style: &str| {
+            let opts = SignOptions {
+                stamp_style: style.into(),
+                ..Default::default()
+            };
+            let (system, tenant) = (&system, &tenant);
+            async move {
+                resolve_logo(system, tenant, &key, SignKind::Document, &opts)
+                    .await
+                    .map(|b| String::from_utf8(b).unwrap())
+            }
+        };
+        // The system's own logo beats the entity's of the same kind.
+        assert_eq!(
+            pick(key("k", Some("t")), "firma").await.as_deref(),
+            Some("sistema")
+        );
+        // Without one of that kind, the entity's applies.
+        assert_eq!(
+            pick(key("k", Some("t")), "recibido").await.as_deref(),
+            Some("entidad-recibido")
+        );
+        // Neither: server default; and a key without entity never inherits.
+        assert_eq!(pick(key("k", Some("t")), "solo_logo").await, None);
+        assert_eq!(pick(key("k", None), "recibido").await, None);
+        assert_eq!(
+            pick(key("otra", Some("t")), "firma").await.as_deref(),
+            Some("entidad-firma")
+        );
+        // An explicit logo still wins over both.
+        let explicit = SignOptions {
+            logo_url: "https://logo.test/a.png".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_logo(
+                &system,
+                &tenant,
+                &key("k", Some("t")),
+                SignKind::Document,
+                &explicit
+            )
+            .await,
+            None
+        );
     }
 }
