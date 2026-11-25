@@ -10,8 +10,9 @@ use std::sync::Arc;
 use api_application::ServerUseCases;
 use api_domain::{
     AdminAuthenticator, ApiKeyRepository, AuditLog, SecretBox, ServerCertificateRepository,
-    SgdStatusRepository, SignSessionStore, SignerAuthenticator, SigningProfileRepository,
-    SystemLogoRepository, TenantLogoRepository, TenantRepository, TenantSampleRepository,
+    SgdStatusRepository, SgdTemplateRepository, SignSessionStore, SignerAuthenticator,
+    SigningProfileRepository, SystemLogoRepository, TenantLogoRepository, TenantRepository,
+    TenantSampleRepository,
 };
 use td_application::{
     CertificateUseCases, SigningConfig, SigningUseCases, Storage, ValidationUseCases,
@@ -35,6 +36,7 @@ pub struct ApiDeps {
     pub tenant_logos: Arc<dyn TenantLogoRepository>,
     pub samples: Arc<dyn TenantSampleRepository>,
     pub sgd: Arc<dyn SgdStatusRepository>,
+    pub sgd_templates: Arc<dyn SgdTemplateRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
     pub signers: Arc<dyn SignerAuthenticator>,
     pub sessions: Arc<dyn SignSessionStore>,
@@ -114,6 +116,7 @@ pub fn use_cases(settings: &Settings, deps: ApiDeps, agent_version: &str) -> Ser
         tenant_logos: deps.tenant_logos,
         samples: deps.samples,
         sgd: deps.sgd,
+        sgd_templates: deps.sgd_templates,
         admins: deps.admins,
         signers: deps.signers,
         sessions: deps.sessions,

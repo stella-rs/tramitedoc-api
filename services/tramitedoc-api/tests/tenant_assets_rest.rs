@@ -310,6 +310,7 @@ async fn samples_test_certificates_and_test_sign() {
             "sha256",
             "profile_id",
             "stamp_style",
+            "doc_type_code",
             "created_at",
             "updated_at"
         ]
