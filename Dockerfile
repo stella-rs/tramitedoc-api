@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# REST + gRPC on :8000. Build: docker build --secret id=github_token,env=GITHUB_TOKEN -t tramitedoc-api .
+# REST + gRPC on :8000. Build: docker build -t tramitedoc-api .
 
 FROM rust:1-slim-bookworm AS build
 RUN apt-get update \
@@ -7,8 +7,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
-# GitHub token (read access to stella-rs/tramitedoc-agent) as a BuildKit secret named github_token (or GITHUB_TOKEN).
-# It only lives in this command's environment (GIT_CONFIG_*), never in a file or layer; missing or rejected = clear error.
+# The signing engine (stella-rs/tramitedoc-agent) is public. An optional BuildKit secret github_token (or
+# GITHUB_TOKEN) is used if given, e.g. against rate limits; it only lives in this command's environment.
 RUN --mount=type=secret,id=github_token \
     --mount=type=secret,id=GITHUB_TOKEN \
     --mount=type=cache,target=/usr/local/cargo/registry \
@@ -16,14 +16,11 @@ RUN --mount=type=secret,id=github_token \
     --mount=type=cache,target=/src/target \
     TOKEN="$(cat /run/secrets/github_token 2>/dev/null || cat /run/secrets/GITHUB_TOKEN 2>/dev/null || true)"; \
     TOKEN="$(printf '%s' "$TOKEN" | tr -d '[:space:]')"; \
-    if [ -z "$TOKEN" ]; then \
-        echo "ERROR: falta el secreto de build github_token (token de GitHub con lectura de stella-rs/tramitedoc-agent)" >&2; exit 1; \
+    if [ -n "$TOKEN" ]; then \
+        export GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="url.https://x-access-token:${TOKEN}@github.com/.insteadOf" \
+            GIT_CONFIG_VALUE_0="https://github.com/"; \
     fi; \
-    export GIT_CONFIG_COUNT=1 \
-        GIT_CONFIG_KEY_0="url.https://x-access-token:${TOKEN}@github.com/.insteadOf" \
-        GIT_CONFIG_VALUE_0="https://github.com/"; \
-    git ls-remote https://github.com/stella-rs/tramitedoc-agent HEAD >/dev/null 2>&1 \
-        || { echo "ERROR: GitHub rechazó el token de github_token: revisa que no haya expirado y que tenga Contents: Read en stella-rs/tramitedoc-agent (si es fine-grained, Resource owner = stella-rs y aprobado por la organización)" >&2; exit 1; }; \
     cargo build --release --locked -p tramitedoc-api \
     && cp target/release/tramitedoc-api /usr/local/bin/tramitedoc-api
 

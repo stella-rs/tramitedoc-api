@@ -79,9 +79,8 @@ services/
 
 El **motor de firma** (`td-domain`, `td-application`, `td-pades`, `td-x509`, `td-pkcs12`, `td-net`,
 `td-os`, `td-proto`, `td-grpc`, `td-legacy-json`) viene de `tramitedoc-agent` como dependencia git
-fijada a un commit. Para actualizarlo: `make agent-rev REV=<sha>`. Cargo baja ese repo privado con
-las credenciales de `git` (`.cargo/config.toml` activa `git-fetch-with-cli`); la CI usa el secreto
-`AGENT_REPO_TOKEN`, un token de solo lectura (*Contents*) sobre `tramitedoc-agent`.
+fijada a un commit. Para actualizarlo: `make agent/rev REV=<sha>`. El repositorio es público: ni
+Cargo, ni la CI, ni `docker build` necesitan token.
 
 ## Pruebas
 

@@ -47,8 +47,6 @@ jobs:
         with:
           context: .
           file: Dockerfile
-          secrets: |
-            github_token=${{ secrets.AGENT_REPO_TOKEN }}
           push: ${{ steps.version.outputs.publish == 'true' }}
           load: ${{ steps.version.outputs.publish != 'true' }}
           tags: ${{ steps.tags.outputs.tags }}

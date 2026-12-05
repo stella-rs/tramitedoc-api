@@ -5,11 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# AGENT_REPO_TOKEN: fine-grained token with read-only Contents on the private stella-rs/tramitedoc-agent engine repo.
+# The signing engine (stella-rs/tramitedoc-agent, public) is fetched by git: no token needed.
 env:
   CARGO_TERM_COLOR: always
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
@@ -20,8 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Access to tramitedoc-agent
-        run: git config --global url."https://x-access-token:${{ secrets.AGENT_REPO_TOKEN }}@github.com/stella-rs/tramitedoc-agent".insteadOf "https://github.com/stella-rs/tramitedoc-agent"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -53,8 +54,6 @@ jobs:
       TD_TEST_DATABASE_URL: postgres://postgres:td@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
-      - name: Access to tramitedoc-agent
-        run: git config --global url."https://x-access-token:${{ secrets.AGENT_REPO_TOKEN }}@github.com/stella-rs/tramitedoc-agent".insteadOf "https://github.com/stella-rs/tramitedoc-agent"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Repository against a real PostgreSQL (schema over an existing 1.x database)
@@ -84,7 +83,9 @@ jobs:
           fi
       - name: No I/O in domain and application
         run: |
-          if grep -rnE 'std::(fs|net|env|process)|tokio::|reqwest|sqlx|axum|tonic' crates/api-domain/src crates/api-application/src; then
+          # `#[tokio::test]` in unit tests is not I/O.
+          if grep -rnE 'std::(fs|net|env|process)|tokio::|reqwest|sqlx|axum|tonic' crates/api-domain/src crates/api-application/src \
+              | grep -v '#\[tokio::test\]'; then
             echo "::error::Domain and application don't do I/O: add a port in api-domain"; exit 1
           fi
       - name: Source files of at most 350 lines
@@ -99,8 +100,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Access to tramitedoc-agent
-        run: git config --global url."https://x-access-token:${{ secrets.AGENT_REPO_TOKEN }}@github.com/stella-rs/tramitedoc-agent".insteadOf "https://github.com/stella-rs/tramitedoc-agent"
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check advisories licenses bans sources
