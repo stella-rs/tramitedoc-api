@@ -7,8 +7,8 @@ use super::*;
 
 mod samples;
 
-pub(crate) const DOCX: &[u8] = include_bytes!("../../../testdata/docx/minimal.docx");
-const NOT_WORD: &[u8] = include_bytes!("../../../testdata/docx/not-word.zip");
+pub(crate) const DOCX: &[u8] = include_bytes!("../../../test/docx/minimal.docx");
+const NOT_WORD: &[u8] = include_bytes!("../../../test/docx/not-word.zip");
 
 fn ty(code: &str, sha: Option<&str>) -> SgdTypeInput {
     SgdTypeInput {

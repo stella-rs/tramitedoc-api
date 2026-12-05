@@ -19,7 +19,7 @@ use super::server_certs::pack;
 use super::*;
 
 pub(crate) const NOW: i64 = 1_800_000_000;
-pub(crate) const A4: &[u8] = include_bytes!("../../../testdata/pdf/a4-3p.pdf");
+pub(crate) const A4: &[u8] = include_bytes!("../../../test/pdf/a4-3p.pdf");
 
 /// Ports these tests never reach (no signing, network or files); the vault seals as identity.
 struct Fake;

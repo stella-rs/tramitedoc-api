@@ -1,6 +1,6 @@
-# testdata
+# test
 
-Material de prueba copiado de `tramitedoc-agent/testdata` (sin valor legal):
+Material de prueba copiado de `tramitedoc-agent/test` (sin valor legal):
 
 - `pki/`: certificado de firma de prueba (`fir.p12`, contraseña `prueba123`), su clave y la raíz
   `root-ca.pem`. Las pruebas de Zitadel firman JWT con `fir.key.pem`.

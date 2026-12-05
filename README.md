@@ -84,16 +84,23 @@ Cargo, ni la CI, ni `docker build` necesitan token.
 
 ## Pruebas
 
-```bash
-cargo test --workspace
-TD_TEST_DATABASE_URL=postgres://… make test-db   # PostgreSQL real (la base se borra)
-```
+El material de prueba está en [`test/`](test/README.md). Todo se corre con `make`:
+
+| Comando | Qué hace |
+| --- | --- |
+| `make test` | Todas las pruebas del workspace, como la CI |
+| `make test PKG=api-http` | Las de un crate |
+| `make test T=tenant` | Solo las que contienen `tenant` en el nombre |
+| `make test-db/docker` | PostgreSQL real en un contenedor desechable (como la CI) |
+| `TD_TEST_DATABASE_URL=postgres://… make test-db` | PostgreSQL real en una base propia (se borra) |
+| `TD_TEST_REDIS_URL=redis://… make test-redis` | Redis real |
+| `make check` | Formato, clippy y pruebas |
 
 - **Contrato REST**: `contracts/rest/session.json`, 64 pasos capturados de la 1.x.
 - **Perfiles de firma y CORS** (`tests/profiles_rest.rs`): CRUD de administración, firma con
   `profile_id` y preflight de la consola web.
 - **gRPC de punta a punta**, sobre el mismo puerto que REST.
-- **Zitadel**: JWT firmados con la PKI de prueba de `testdata/pki/`.
+- **Zitadel**: JWT firmados con la PKI de prueba de `test/pki/`.
 
 ## Publicación
 

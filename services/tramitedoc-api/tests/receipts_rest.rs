@@ -42,11 +42,11 @@ async fn receipts_are_checked_and_audited_with_the_declared_user() {
     let key = created["key"].as_str().unwrap().to_string();
 
     let root = common::repo_root();
-    let original = std::fs::read(root.join("testdata/pdf/a4-1p.pdf")).unwrap();
+    let original = std::fs::read(root.join("test/pdf/a4-1p.pdf")).unwrap();
     let opts = SignOptions {
         filename: "a4-1p.pdf".into(),
         content: Some(original.clone()),
-        pfx_content: Some(std::fs::read(root.join("testdata/pki/fir.p12")).unwrap()),
+        pfx_content: Some(std::fs::read(root.join("test/pki/fir.p12")).unwrap()),
         pfx_password: "prueba123".into(),
         ..Default::default()
     };

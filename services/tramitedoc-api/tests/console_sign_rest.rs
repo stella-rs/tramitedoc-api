@@ -52,8 +52,8 @@ impl Client {
     }
 }
 
-fn testdata_pdf(name: &str) -> String {
-    let bytes = std::fs::read(common::repo_root().join("testdata/pdf").join(name)).unwrap();
+fn test_pdf(name: &str) -> String {
+    let bytes = std::fs::read(common::repo_root().join("test/pdf").join(name)).unwrap();
     STANDARD.encode(bytes)
 }
 
@@ -80,7 +80,7 @@ async fn test_sign_pdf_and_validate_pdf() {
         base: common::spawn(server).await,
         http: reqwest::Client::new(),
     };
-    let pdf = testdata_pdf("a4-3p.pdf");
+    let pdf = test_pdf("a4-3p.pdf");
 
     // Admin only.
     let (s, _) = c

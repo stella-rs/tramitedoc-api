@@ -95,7 +95,7 @@ fn png_of(w: u32, h: u32) -> String {
 }
 
 fn fir_p12() -> String {
-    STANDARD.encode(std::fs::read(common::repo_root().join("testdata/pki/fir.p12")).unwrap())
+    STANDARD.encode(std::fs::read(common::repo_root().join("test/pki/fir.p12")).unwrap())
 }
 
 fn keys_of(v: &Value) -> Vec<&str> {

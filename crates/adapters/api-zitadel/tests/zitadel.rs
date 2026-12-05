@@ -20,7 +20,7 @@ const KID: &str = "k1";
 
 fn pki(name: &str) -> String {
     let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../testdata/pki")
+        .join("../../../test/pki")
         .join(name);
     std::fs::read_to_string(p).unwrap()
 }

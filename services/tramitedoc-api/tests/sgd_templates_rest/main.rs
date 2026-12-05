@@ -82,7 +82,7 @@ impl Env {
 }
 
 fn fixture(path: &str) -> Vec<u8> {
-    std::fs::read(common::repo_root().join("testdata").join(path)).unwrap()
+    std::fs::read(common::repo_root().join("test").join(path)).unwrap()
 }
 
 fn keys_of(v: &Value) -> Vec<&str> {

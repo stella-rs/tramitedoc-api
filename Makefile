@@ -3,7 +3,7 @@
 # Workspace version, image name and phony targets
 VERSION := $(shell cargo metadata --no-deps --format-version 1 2>/dev/null | sed -n 's/.*"name":"tramitedoc-api","version":"\([^"]*\)".*/\1/p')
 IMAGE ?= tramitedoc-api
-.PHONY: help version setup dev build docker check fmt lint test test-db test-redis db/up db/down agent-rev clean
+.PHONY: help version setup dev build docker check fmt lint test test-db test-db/docker test-redis db/up db/down agent/rev clean
 
 # Info
 help:
@@ -36,12 +36,20 @@ fmt:
 lint:
 	cargo clippy --workspace --all-targets --locked -- -D warnings
 
+# Tests (material in test/): all, one crate with PKG=api-http, filter by name with T=tenant
 test:
-	cargo test --workspace --locked
+	cargo test --locked $(if $(PKG),-p $(PKG),--workspace) $(if $(T),-- $(T))
 
+# Real PostgreSQL: TD_TEST_DATABASE_URL (it is wiped) or test-db/docker (throwaway container, as the CI)
 test-db:
 	@test -n "$(TD_TEST_DATABASE_URL)" || (echo "Falta TD_TEST_DATABASE_URL (base desechable)"; exit 1)
 	cargo test -p api-postgres --locked
+
+test-db/docker:
+	docker run -d --rm --name tramitedoc-test-db -e POSTGRES_PASSWORD=td -p 55432:5432 postgres:16-alpine >/dev/null
+	@until docker exec tramitedoc-test-db pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
+	TD_TEST_DATABASE_URL=postgres://postgres:td@127.0.0.1:55432/postgres cargo test -p api-postgres --locked; \
+		status=$$?; docker rm -f tramitedoc-test-db >/dev/null; exit $$status
 
 test-redis:
 	@test -n "$(TD_TEST_REDIS_URL)" || (echo "Falta TD_TEST_REDIS_URL (p. ej. redis://localhost:6380/15)"; exit 1)

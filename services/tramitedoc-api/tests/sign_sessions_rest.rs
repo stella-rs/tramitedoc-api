@@ -99,9 +99,7 @@ impl Env {
         let opts = SignOptions {
             filename: doc["filename"].as_str().unwrap().into(),
             content: Some(STANDARD.decode(doc["content"].as_str().unwrap()).unwrap()),
-            pfx_content: Some(
-                std::fs::read(common::repo_root().join("testdata/pki/fir.p12")).unwrap(),
-            ),
+            pfx_content: Some(std::fs::read(common::repo_root().join("test/pki/fir.p12")).unwrap()),
             pfx_password: "prueba123".into(),
             motivo: o["motivo"].as_str().unwrap().into(),
             page_mode: o["page_mode"].as_str().unwrap().into(),
