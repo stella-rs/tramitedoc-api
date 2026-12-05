@@ -2,8 +2,8 @@
 
 use api_domain::*;
 
-use super::asset_tests::{cert, forbidden, invalid, key, server, tenant};
 use super::server_certs::pack;
+use super::test_fixtures::{cert, forbidden, invalid, key, server, tenant};
 use super::*;
 
 const NOW: i64 = 1_800_000_000;

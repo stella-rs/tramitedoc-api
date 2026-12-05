@@ -3,7 +3,7 @@
 use api_domain::*;
 use td_application::SignOptions;
 
-use super::asset_tests::{A4, cert, forbidden, invalid, key, profile, server, tenant};
+use super::test_fixtures::{A4, cert, forbidden, invalid, key, profile, server, tenant};
 use super::test_sign::LogoOwner;
 use super::*;
 
