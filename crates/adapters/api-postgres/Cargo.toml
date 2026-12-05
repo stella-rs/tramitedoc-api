@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 api-domain.workspace = true
 sqlx.workspace = true
-chrono.workspace = true
+time.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

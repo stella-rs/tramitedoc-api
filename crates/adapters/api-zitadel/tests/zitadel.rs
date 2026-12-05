@@ -176,7 +176,12 @@ async fn zitadel_tokens() {
     let mut c = admin_role();
     c["iss"] = json!(iss);
     c["exp"] = json!(now() + 60);
-    let hs = encode(&h, &c, &EncodingKey::from_secret(pki("fir.pem").as_bytes())).unwrap();
+    let hs = encode(
+        &h,
+        &c,
+        &EncodingKey::from_secret(pki("fir.pem").as_bytes()).unwrap(),
+    )
+    .unwrap();
     assert_eq!(
         detail(v.authenticate(&hs).await),
         "401 Token inválido: The specified alg value is not allowed"

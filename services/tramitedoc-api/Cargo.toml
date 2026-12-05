@@ -30,7 +30,7 @@ config.workspace = true
 dotenvy.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 
 [dev-dependencies]
 td-proto.workspace = true

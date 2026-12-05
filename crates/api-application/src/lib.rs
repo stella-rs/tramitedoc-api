@@ -156,4 +156,6 @@ mod sgd_template_tests;
 #[cfg(test)]
 mod sgd_tests;
 #[cfg(test)]
+mod test_fixtures;
+#[cfg(test)]
 mod tests;

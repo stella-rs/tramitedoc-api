@@ -5,9 +5,9 @@ use std::time::Duration;
 use api_domain::BoxFuture;
 use api_domain::*;
 use api_domain::{DomainError, Result};
-use chrono::{DateTime, Utc};
 use sqlx::postgres::{PgPool, PgPoolOptions, PgRow};
 use sqlx::{Row, migrate::Migrator};
+use time::OffsetDateTime;
 
 mod audit;
 mod certificates;
@@ -30,12 +30,13 @@ pub(crate) fn db(e: sqlx::Error) -> DomainError {
     DomainError::internal(format!("base de datos: {e}"))
 }
 
-pub(crate) fn micros(t: DateTime<Utc>) -> Micros {
-    t.timestamp_micros()
+pub(crate) fn micros(t: OffsetDateTime) -> Micros {
+    (t.unix_timestamp_nanos() / 1_000) as Micros
 }
 
-pub(crate) fn from_micros(us: Micros) -> DateTime<Utc> {
-    DateTime::from_timestamp_micros(us).unwrap_or_default()
+pub(crate) fn from_micros(us: Micros) -> OffsetDateTime {
+    OffsetDateTime::from_unix_timestamp_nanos(i128::from(us) * 1_000)
+        .unwrap_or(OffsetDateTime::UNIX_EPOCH)
 }
 
 const KEY_COLUMNS: &str = "id::text AS id, slug, name, is_active, check_domains, require_signer, tenant_id::text AS tenant_id, created_at, last_used_at, expires_at";
@@ -51,10 +52,10 @@ fn key_row(r: &PgRow) -> std::result::Result<ApiKey, sqlx::Error> {
         tenant_id: r.try_get("tenant_id")?,
         created_at: micros(r.try_get("created_at")?),
         last_used_at: r
-            .try_get::<Option<DateTime<Utc>>, _>("last_used_at")?
+            .try_get::<Option<OffsetDateTime>, _>("last_used_at")?
             .map(micros),
         expires_at: r
-            .try_get::<Option<DateTime<Utc>>, _>("expires_at")?
+            .try_get::<Option<OffsetDateTime>, _>("expires_at")?
             .map(micros),
     })
 }
