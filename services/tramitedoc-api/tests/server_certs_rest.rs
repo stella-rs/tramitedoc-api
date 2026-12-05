@@ -63,7 +63,7 @@ impl Env {
     }
 
     async fn upload(&self, password: &str) -> (u16, Value) {
-        let pfx = std::fs::read(common::repo_root().join("testdata/pki/fir.p12")).unwrap();
+        let pfx = std::fs::read(common::repo_root().join("test/pki/fir.p12")).unwrap();
         let body =
             json!({"name": "Firma de Juan", "pfx": STANDARD.encode(pfx), "password": password});
         self.admin(Method::POST, "/api/admin/certificates", Some(body))

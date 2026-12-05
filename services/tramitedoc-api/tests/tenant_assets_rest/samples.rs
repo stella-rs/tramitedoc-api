@@ -21,7 +21,7 @@ async fn samples_test_certificates_and_test_sign() {
 
     // Samples: validation, creation (data: URL), unique name, foreign profile.
     let base = format!("/api/admin/tenants/{slug}/samples");
-    let pdf = std::fs::read(common::repo_root().join("testdata/pdf/a4-3p.pdf")).unwrap();
+    let pdf = std::fs::read(common::repo_root().join("test/pdf/a4-3p.pdf")).unwrap();
     let b64 = STANDARD.encode(&pdf);
     for (body, want) in [
         (json!({"pdf_base64": b64}), 422),
@@ -105,7 +105,7 @@ async fn samples_test_certificates_and_test_sign() {
     assert_eq!(s, 422);
 
     // Test certificate: needs an entity; never listed for users nor usable by /api/sign.
-    let pfx = std::fs::read(common::repo_root().join("testdata/pki/fir.p12")).unwrap();
+    let pfx = std::fs::read(common::repo_root().join("test/pki/fir.p12")).unwrap();
     let upload = |tenant: Value| {
         json!({"name": "Prueba", "pfx": STANDARD.encode(&pfx), "password": "prueba123",
                "tenant_id": tenant, "is_test": true})

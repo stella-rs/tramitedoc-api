@@ -82,17 +82,10 @@ pub async fn serve_www() -> Www {
     let dir = tempfile::tempdir().unwrap();
     let root = repo_root();
     std::fs::create_dir_all(dir.path().join("signed")).unwrap();
-    for e in std::fs::read_dir(root.join("testdata/pdf"))
-        .unwrap()
-        .flatten()
-    {
+    for e in std::fs::read_dir(root.join("test/pdf")).unwrap().flatten() {
         std::fs::copy(e.path(), dir.path().join(e.file_name())).unwrap();
     }
-    std::fs::copy(
-        root.join("testdata/pki/fir.p12"),
-        dir.path().join("fir.pfx"),
-    )
-    .unwrap();
+    std::fs::copy(root.join("test/pki/fir.p12"), dir.path().join("fir.pfx")).unwrap();
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -190,7 +183,7 @@ pub fn test_signers() -> StaticSigners {
 
 /// Use cases matching the capture (1.x 1.1.8 on macOS).
 pub fn test_server(keys: Arc<MemoryKeys>) -> ServerUseCases {
-    let pem = std::fs::read(repo_root().join("testdata/pki/root-ca.pem")).unwrap();
+    let pem = std::fs::read(repo_root().join("test/pki/root-ca.pem")).unwrap();
     let deps = ApiDeps {
         audit: Arc::new(MemoryAudit::new(keys.clone())),
         keys,

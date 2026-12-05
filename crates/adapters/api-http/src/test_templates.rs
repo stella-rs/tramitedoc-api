@@ -1,6 +1,6 @@
-//! Bundled test PDFs (`testdata/pdf`) and the built-in test certificate used when an entity has none.
+//! Bundled test PDFs (`test/pdf`) and the built-in test certificate used when an entity has none.
 
-/// A bundled PDF (`testdata/pdf`): the agent's synthetic test files plus the SGD's real templates (`sgd-*`).
+/// A bundled PDF (`test/pdf`): the agent's synthetic test files plus the SGD's real templates (`sgd-*`).
 pub(crate) struct Template {
     pub id: &'static str,
     pub name: &'static str,
@@ -15,7 +15,7 @@ macro_rules! pdf {
     ($file:literal) => {
         include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../testdata/pdf/",
+            "/../../../test/pdf/",
             $file
         ))
     };
@@ -152,9 +152,9 @@ pub(crate) const TEMPLATES: &[Template] = &[
     },
 ];
 
-/// Test signer (`testdata/pki/fir.p12`), issued by "Tramitedoc TEST Root CA - NO CONFIAR": never trusted in production.
+/// Test signer (`test/pki/fir.p12`), issued by "Tramitedoc TEST Root CA - NO CONFIAR": never trusted in production.
 pub(crate) const TEST_PFX: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../../testdata/pki/fir.p12"
+    "/../../../test/pki/fir.p12"
 ));
 pub(crate) const TEST_PFX_PASSWORD: &str = "prueba123";

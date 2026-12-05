@@ -271,7 +271,7 @@ async fn systems_only_trust_their_entity_zitadel() {
     let legacy = env.key("SGD legado", None).await;
 
     // Juan's certificate belongs to entity A.
-    let pfx = std::fs::read(common::repo_root().join("testdata/pki/fir.p12")).unwrap();
+    let pfx = std::fs::read(common::repo_root().join("test/pki/fir.p12")).unwrap();
     let body = json!({"name": "Firma de Juan", "pfx": STANDARD.encode(pfx), "password": "prueba123", "tenant_id": a["slug"]});
     let (s, cert) = env
         .admin(Method::POST, "/api/admin/certificates", Some(body))

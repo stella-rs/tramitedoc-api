@@ -640,7 +640,7 @@ Firma una plantilla con un certificado de prueba y valida el resultado (sin audi
 - **Certificado**: `certificate_id` debe ser un [certificado de prueba](#certificados-de-prueba)
   activo de la entidad de la key (otro, real o desactivado → 403; id mal formado → 422; inexistente
   → 404). Sin él: el certificado de prueba activo más reciente de la entidad; si no tiene, el
-  certificado de prueba incluido (`testdata/pki/fir.p12`).
+  certificado de prueba incluido (`test/pki/fir.p12`).
 - Aplica los [logos](#logos-del-sistema-2x) igual que `/api/sign` (sistema > entidad > servidor).
 
 Respuesta `200` (también cuando la firma falla: `ok: false` y `error`):
@@ -692,7 +692,7 @@ se guarda). Las firmas reales se hacen con el agente local del usuario.
 - **Certificado**: `certificate_id` debe ser un [certificado de prueba](#certificados-de-prueba)
   activo de `tenant` (requiere `tenant`, si no → 422; real, de otra entidad o desactivado → 403;
   inexistente → 404). Sin él: el certificado de prueba activo más reciente de la entidad; sin
-  `tenant` o si no tiene, el incluido (`testdata/pki/fir.p12`).
+  `tenant` o si no tiene, el incluido (`test/pki/fir.p12`).
 - **Perfil**: `profile_id` global o de un sistema de `tenant` (otro → 403; inexistente → 404).
   Sin perfil: `stamp_style` (`firma`, `visto_bueno`, `solo_logo`, `recibido`; otro → 422) y los
   valores por defecto de `/api/sign` (`motivo` «Prueba de firma», `page_mode` `all`).
