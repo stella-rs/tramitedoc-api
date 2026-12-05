@@ -125,8 +125,8 @@ async fn list_keys(db: &Postgres) -> Result<(), String> {
     for k in keys {
         let last = k
             .last_used_at
-            .and_then(chrono::DateTime::from_timestamp_micros)
-            .map_or("nunca".into(), |t| t.format("%Y-%m-%d %H:%M").to_string());
+            .and_then(|us| jiff::Timestamp::from_microsecond(us).ok())
+            .map_or("nunca".into(), |t| t.strftime("%Y-%m-%d %H:%M").to_string());
         let active = if k.is_active { "sí" } else { "no" };
         println!("{:<38} {:<25} {active:<8} {last}", k.id, k.name);
     }

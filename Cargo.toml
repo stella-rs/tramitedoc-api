@@ -46,7 +46,9 @@ api-vault = { path = "crates/adapters/api-vault" }
 # Core
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# Dates (chrono is unmaintained: RUSTSEC-2026-0543); timestamptz columns go through sqlx's `time`.
+jiff = "0.2"
+time = "0.3"
 sha2 = { version = "0.10", features = ["oid"] }
 base64 = "0.22"
 # Logo validation (already in the tree through the engine's td-stamp).
@@ -63,8 +65,8 @@ prost-types = "0.14"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "http2", "charset", "system-proxy"] }
 
 # Persistence and auth
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "migrate", "macros", "chrono"] }
-jsonwebtoken = { version = "10", default-features = false, features = ["rust_crypto"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "migrate", "macros", "time"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 aes-gcm = "0.10"
 redis = { version = "1.8", default-features = false, features = ["tokio-comp", "connection-manager"] }
 

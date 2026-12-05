@@ -2,9 +2,9 @@
 
 use api_domain::BoxFuture;
 use api_domain::*;
-use chrono::{DateTime, Utc};
 use sqlx::Row;
 use sqlx::postgres::PgRow;
+use time::OffsetDateTime;
 
 use super::{Postgres, db, from_micros, micros};
 
@@ -27,7 +27,7 @@ fn row(r: &PgRow) -> std::result::Result<ServerCertificate, sqlx::Error> {
         is_active: r.try_get("is_active")?,
         created_at: micros(r.try_get("created_at")?),
         last_used_at: r
-            .try_get::<Option<DateTime<Utc>>, _>("last_used_at")?
+            .try_get::<Option<OffsetDateTime>, _>("last_used_at")?
             .map(micros),
     })
 }

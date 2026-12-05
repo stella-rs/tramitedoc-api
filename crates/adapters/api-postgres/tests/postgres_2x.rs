@@ -3,8 +3,13 @@
 use api_domain::*;
 use api_postgres::Postgres;
 use sqlx::Executor;
+use tokio::sync::{Mutex, MutexGuard};
 
-async fn fresh() -> Option<Postgres> {
+/// Every test wipes the same database: they take turns (cargo runs a file's tests in parallel).
+static DATABASE: Mutex<()> = Mutex::const_new(());
+
+async fn fresh() -> Option<(MutexGuard<'static, ()>, Postgres)> {
+    let turn = DATABASE.lock().await;
     let Ok(url) = std::env::var("TD_TEST_DATABASE_URL") else {
         eprintln!("TD_TEST_DATABASE_URL no definida: se omiten las pruebas de PostgreSQL");
         return None;
@@ -15,12 +20,14 @@ async fn fresh() -> Option<Postgres> {
         .await
         .unwrap();
     pg.migrate().await.unwrap();
-    Some(pg)
+    Some((turn, pg))
 }
 
 #[tokio::test]
 async fn postgres_2x() {
-    let Some(pg) = fresh().await else { return };
+    let Some((_turn, pg)) = fresh().await else {
+        return;
+    };
     let k = ApiKeyRepository::insert(
         &pg,
         NewApiKey {
@@ -140,7 +147,9 @@ async fn postgres_2x() {
 
 #[tokio::test]
 async fn postgres_tenants() {
-    let Some(pg) = fresh().await else { return };
+    let Some((_turn, pg)) = fresh().await else {
+        return;
+    };
     let t = TenantRepository::insert(
         &pg,
         NewTenant {
