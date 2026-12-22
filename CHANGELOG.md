@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **El SGD actualiza plantillas** después de la importación inicial: `PUT /api/sgd/templates/{code}`
+  con `base_sha256` (el de la plantilla que descargó) reemplaza la de tramitedoc solo si sigue siendo
+  esa versión (200, `source: sgd`); si cambió o no hay plantilla → 409 `La plantilla cambió en
+  tramitedoc…`; `base_sha256` mal formado → 422. Comparación y reemplazo en una sola sentencia.
+  Sin `base_sha256` sigue siendo la importación inicial (201/409); el texto de ese 409 ahora explica
+  cómo reemplazarla.
+
 - **Sesiones con membrete y con varias posiciones** (protocolo 2 de sesiones):
   `POST /api/sign-sessions` acepta `kind: "membrete"` (con `lugar_y_fecha` y `nombre_doc`; 1 firma)
   y `placements` (hasta 10 posiciones firmadas una tras otra; se espera la suma de sus páginas). Un

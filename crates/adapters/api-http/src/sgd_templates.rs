@@ -141,13 +141,17 @@ struct DocxBody {
     docx_base64: String,
     #[serde(default)]
     filename: Option<String>,
+    /// SGD update: the SHA-256 of the template it downloaded (absent = bootstrap import).
+    #[serde(default)]
+    base_sha256: Option<String>,
 }
 
 impl Body for DocxBody {
     const REQUIRED: &'static [&'static str] = &["docx_base64"];
 }
 
-/// `PUT /api/sgd/templates/{code}`: bootstrap import (201), only while tramitedoc has none (409).
+/// `PUT /api/sgd/templates/{code}`: bootstrap import (201, only while tramitedoc has none, else 409) or,
+/// with `base_sha256`, update of the version the SGD downloaded (200; 409 if it changed).
 pub(crate) async fn import_template(
     State(api): St,
     Path(code): Path<String>,
@@ -157,12 +161,17 @@ pub(crate) async fn import_template(
     let key = system(&api, &token).await?;
     let b: DocxBody = raw.parse()?;
     let docx = decode_base64(&b.docx_base64, "docx_base64")?;
-    let t = api
+    let (t, created) = api
         .server
-        .sgd_import_template(&key, &code, docx, b.filename)
+        .sgd_import_template(&key, &code, docx, b.filename, b.base_sha256)
         .await
         .map_err(sgd_err)?;
-    Ok((StatusCode::CREATED, Json(template_json(&t))).into_response())
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(template_json(&t))).into_response())
 }
 
 /// `POST /api/sgd/templates/{code}/preview`: the type's sample PDF test-signed (body ignored), like `test-sign-pdf`.

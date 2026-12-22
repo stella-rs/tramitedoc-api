@@ -151,4 +151,5 @@ async fn sgd_templates_flow() {
     samples::preview(&f).await;
     console::document_types(&f, &sample).await;
     console::delete(&f).await;
+    templates::sgd_update(&f).await;
 }

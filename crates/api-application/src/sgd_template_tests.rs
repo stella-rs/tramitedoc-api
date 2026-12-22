@@ -131,18 +131,23 @@ async fn bootstrap_import_only_when_missing() {
         .await
         .unwrap();
 
-    match s.sgd_import_template(&k, "NOPE", DOCX.to_vec(), None).await {
+    match s
+        .sgd_import_template(&k, "NOPE", DOCX.to_vec(), None, None)
+        .await
+    {
         Err(DomainError::NotFound(m)) => assert_eq!(m, TYPE_NOT_IN_CATALOG),
         other => panic!("se esperaba NotFound: {other:?}"),
     }
     invalid(
-        s.sgd_import_template(&k, "OFI", NOT_WORD.to_vec(), None)
+        s.sgd_import_template(&k, "OFI", NOT_WORD.to_vec(), None, None)
             .await,
     );
     let imported = s
-        .sgd_import_template(&k, "OFI", DOCX.to_vec(), Some("Oficio".into()))
+        .sgd_import_template(&k, "OFI", DOCX.to_vec(), Some("Oficio".into()), None)
         .await
         .unwrap();
+    assert!(imported.1);
+    let imported = imported.0;
     assert_eq!(
         (
             imported.source.as_str(),
@@ -151,11 +156,51 @@ async fn bootstrap_import_only_when_missing() {
         ),
         ("sgd", "Oficio.docx", sha_of(DOCX))
     );
-    match s.sgd_import_template(&k, "OFI", DOCX.to_vec(), None).await {
+    match s
+        .sgd_import_template(&k, "OFI", DOCX.to_vec(), None, None)
+        .await
+    {
         Err(DomainError::Conflict(m)) => assert_eq!(m, TEMPLATE_EXISTS),
         other => panic!("se esperaba Conflict: {other:?}"),
     }
-    // The console then owns it: an admin upload replaces it with source "console".
+    // The SGD updates it with the version it downloaded; a stale or malformed base is refused.
+    let v2 = [DOCX, b"\n"].concat();
+    let (updated, created) = s
+        .sgd_import_template(
+            &k,
+            "OFI",
+            v2.clone(),
+            None,
+            Some(sha_of(DOCX).to_uppercase()),
+        )
+        .await
+        .unwrap();
+    assert!(!created);
+    assert_eq!(updated.sha256, sha_of(&v2));
+    match s
+        .sgd_import_template(&k, "OFI", DOCX.to_vec(), None, Some(sha_of(DOCX)))
+        .await
+    {
+        Err(DomainError::Conflict(m)) => assert_eq!(m, TEMPLATE_CHANGED),
+        other => panic!("se esperaba Conflict: {other:?}"),
+    }
+    assert!(
+        invalid(
+            s.sgd_import_template(&k, "OFI", DOCX.to_vec(), None, Some("abc".into()))
+                .await
+        )
+        .contains("base_sha256")
+    );
+    // A base for a type tramitedoc has no template for is a conflict too (nothing is created).
+    match s
+        .sgd_import_template(&k, "MEM", DOCX.to_vec(), None, Some(sha_of(DOCX)))
+        .await
+    {
+        Err(DomainError::Conflict(m)) => assert_eq!(m, TEMPLATE_CHANGED),
+        other => panic!("se esperaba Conflict: {other:?}"),
+    }
+    assert!(s.sgd_template(&k, "MEM").await.is_err());
+    // The console can replace it too: an admin upload sets source "console".
     let replaced = s
         .put_tenant_template(&t.id, "OFI", DOCX.to_vec(), None)
         .await

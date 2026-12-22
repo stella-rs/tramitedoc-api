@@ -144,6 +144,32 @@ async fn postgres_sgd_templates() {
         (meta.sha256.as_str(), bytes.as_slice()),
         ("sha-4", &b"v333"[..])
     );
+    // Versioned replace: only while the stored SHA is the expected one.
+    assert!(
+        pg.replace_template(tpl(&a, "OFI", b"v55555", "sgd"), "sha-2".into())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let swapped = pg
+        .replace_template(tpl(&a, "OFI", b"v55555", "sgd"), "sha-4".into())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (swapped.sha256.as_str(), swapped.source.as_str()),
+        ("sha-6", "sgd")
+    );
+    assert!(
+        pg.replace_template(tpl(&a, "NONE", b"x", "sgd"), "sha-1".into())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    pg.replace_template(tpl(&a, "OFI", b"v333", "console"), "sha-6".into())
+        .await
+        .unwrap()
+        .unwrap();
     pg.upsert_template(tpl(&a, "GONE", b"x", "console"))
         .await
         .unwrap();

@@ -7,8 +7,8 @@ use tracing::info;
 
 use super::validation::{clean_catalog, clean_docx_filename, validate_docx};
 use super::{
-    CatalogSync, SgdTemplateInfo, SgdTypeInput, TEMPLATE_EXISTS, TYPE_NOT_IN_CATALOG,
-    sample_of_type, template_not_found,
+    CatalogSync, SgdTemplateInfo, SgdTypeInput, TEMPLATE_CHANGED, TEMPLATE_EXISTS,
+    TYPE_NOT_IN_CATALOG, sample_of_type, template_not_found,
 };
 use crate::ServerUseCases;
 use crate::console_sign::ConsoleRun;
@@ -82,37 +82,65 @@ impl ServerUseCases {
             .ok_or_else(template_not_found)
     }
 
-    /// Bootstrap: the SGD's own template, only for a catalog type tramitedoc has none for yet.
+    /// Bootstrap (`base_sha256` absent): the SGD's own template, only for a catalog type tramitedoc has
+    /// none for yet. Update (`base_sha256` = the SHA-256 the SGD downloaded): replaces tramitedoc's
+    /// template only if it is still that version. Returns the template and whether it was created.
     pub async fn sgd_import_template(
         &self,
         key: &ApiKey,
         code: &str,
         docx: Vec<u8>,
         filename: Option<String>,
-    ) -> Result<TenantTemplate> {
+        base_sha256: Option<String>,
+    ) -> Result<(TenantTemplate, bool)> {
         let tenant = self.sgd_tenant(key).await?;
         let doc = self
             .catalog_type(&tenant.id, code)
             .await?
             .ok_or_else(|| DomainError::not_found(TYPE_NOT_IN_CATALOG))?;
         validate_docx(&docx)?;
-        let template = self
-            .sgd_templates
-            .insert_template(NewTenantTemplate {
-                tenant_id: tenant.id.clone(),
-                filename: clean_docx_filename(filename.as_deref(), &doc.code)?,
-                doc_type_code: doc.code,
-                sha256: hex(&Sha256::digest(&docx)),
-                docx,
-                source: "sgd".into(),
-            })
-            .await?
-            .ok_or_else(|| DomainError::conflict(TEMPLATE_EXISTS))?;
+        let base = base_sha256
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty());
+        if let Some(b) = &base
+            && !(b.len() == 64 && b.bytes().all(|c| c.is_ascii_hexdigit()))
+        {
+            return Err(DomainError::invalid(
+                "base_sha256 debe ser el SHA-256 (64 caracteres hex) de la plantilla descargada",
+            ));
+        }
+        let new = NewTenantTemplate {
+            tenant_id: tenant.id.clone(),
+            filename: clean_docx_filename(filename.as_deref(), &doc.code)?,
+            doc_type_code: doc.code,
+            sha256: hex(&Sha256::digest(&docx)),
+            docx,
+            source: "sgd".into(),
+        };
+        let (template, created) = match base {
+            None => (
+                self.sgd_templates
+                    .insert_template(new)
+                    .await?
+                    .ok_or_else(|| DomainError::conflict(TEMPLATE_EXISTS))?,
+                true,
+            ),
+            Some(b) => (
+                self.sgd_templates
+                    .replace_template(new, b)
+                    .await?
+                    .ok_or_else(|| DomainError::conflict(TEMPLATE_CHANGED))?,
+                false,
+            ),
+        };
         info!(
-            "Plantilla {:?} importada del SGD por el sistema {} (entidad {})",
-            template.doc_type_code, key.id, tenant.id
+            "Plantilla {:?} {} del SGD por el sistema {} (entidad {})",
+            template.doc_type_code,
+            if created { "importada" } else { "actualizada" },
+            key.id,
+            tenant.id
         );
-        Ok(template)
+        Ok((template, created))
     }
 
     /// Test-signs the type's sample with the entity's newest test certificate (else `builtin`) and the

@@ -124,6 +124,23 @@ impl SgdTemplateRepository for MemorySgdTemplates {
         rows.push((meta.clone(), new.docx));
         ready(Ok(Some(meta)))
     }
+    fn replace_template(
+        &self,
+        new: NewTenantTemplate,
+        expected_sha256: String,
+    ) -> BoxFuture<'_, Result<Option<TenantTemplate>>> {
+        let mut rows = self.templates.lock().unwrap();
+        let Some(row) = rows.iter_mut().find(|(t, _)| {
+            t.tenant_id == new.tenant_id
+                && t.doc_type_code == new.doc_type_code
+                && t.sha256 == expected_sha256
+        }) else {
+            return ready(Ok(None));
+        };
+        let meta = Self::meta(&new);
+        *row = (meta.clone(), new.docx);
+        ready(Ok(Some(meta)))
+    }
     fn delete_template<'a>(
         &'a self,
         tenant_id: &'a str,
