@@ -10,6 +10,7 @@ mod admin_tests;
 mod certificates;
 mod certificates_admin;
 mod context;
+mod doc_type_stamps;
 pub use context::SIGNER_HEADER;
 mod error;
 mod extract;
@@ -101,6 +102,19 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
             get(sgd_templates::admin_get_template)
                 .put(sgd_templates::admin_put_template)
                 .delete(sgd_templates::admin_delete_template),
+        )
+        .route("/api/sgd/stamps", get(doc_type_stamps::sgd_list))
+        .route(
+            "/api/sgd/document-types/{code}/stamps/{style}",
+            put(doc_type_stamps::sgd_put).delete(doc_type_stamps::sgd_delete),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/stamps",
+            get(doc_type_stamps::admin_list),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/document-types/{code}/stamps/{style}",
+            put(doc_type_stamps::admin_put).delete(doc_type_stamps::admin_delete),
         )
         .route("/api/sign-receipts", post(receipts::create))
         .route("/api/sign-sessions", post(sessions::create))

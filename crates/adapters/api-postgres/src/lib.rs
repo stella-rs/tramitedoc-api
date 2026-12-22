@@ -11,6 +11,7 @@ use time::OffsetDateTime;
 
 mod audit;
 mod certificates;
+mod doc_type_stamps;
 mod logos;
 mod profiles;
 mod sgd;

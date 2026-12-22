@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Posición de los sellos por tipo de documento** (esquema `0012`, tabla `doc_type_stamps`): por
+  entidad, tipo del catálogo del SGD y estilo de sello, `page_mode`/`pages` y `stamp_x`/`stamp_y`
+  fijos, con `locked` y `version`.
+  - `POST /api/sign` y `POST /api/sign-sessions` aceptan `doc_type_code`: sin bloqueo completan la
+    posición y las páginas que la petición no trae; con `locked` mandan sobre la petición. Se aplica
+    antes del perfil. Código inválido o key sin entidad → 422.
+  - Edición desde el SGD (`GET /api/sgd/stamps`, `PUT|DELETE /api/sgd/document-types/{code}/stamps/{style}`)
+    y la consola (`GET /api/admin/tenants/{ref}/stamps`,
+    `PUT|DELETE /api/admin/tenants/{ref}/document-types/{code}/stamps/{style}`); un `PUT` con una
+    `version` vieja → 409.
+  - Interno: los tipos de perfiles de firma pasan a `api-domain/src/profiles.rs`.
+
 - **Plantillas del SGD** (esquema `0011`, tablas `sgd_document_types` y `tenant_templates`, columna
   `tenant_samples.doc_type_code`): tramitedoc es la fuente de verdad de las plantillas DOCX de cada
   tipo de documento del SGD de la entidad.

@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use api_domain::{
-    AdminAuthenticator, ApiKeyRepository, AuditLog, Micros, SecretBox, ServerCertificateRepository,
-    SgdStatusRepository, SgdTemplateRepository, SignSessionStore, SignerAuthenticator,
-    SigningProfileRepository, SystemLogoRepository, TenantLogoRepository, TenantRepository,
-    TenantSampleRepository,
+    AdminAuthenticator, ApiKeyRepository, AuditLog, DocTypeStampRepository, Micros, SecretBox,
+    ServerCertificateRepository, SgdStatusRepository, SgdTemplateRepository, SignSessionStore,
+    SignerAuthenticator, SigningProfileRepository, SystemLogoRepository, TenantLogoRepository,
+    TenantRepository, TenantSampleRepository,
 };
 use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
@@ -15,6 +15,7 @@ use td_application::{SigningUseCases, ValidationUseCases};
 mod admin;
 mod client;
 mod console_sign;
+mod doc_type_stamps;
 mod keys;
 mod logos;
 pub mod memory;
@@ -31,6 +32,10 @@ mod test_sign;
 
 pub use client::{SignContext, SignError};
 pub use console_sign::{ConsoleRun, ConsoleSign, MAX_CONSOLE_PDF_BYTES, validate_console_pdf};
+pub use doc_type_stamps::{
+    STAMP_NO_TENANT, STAMP_VERSION_CONFLICT, StampInput, apply_doc_type_stamp, effective_style,
+    fill_sign_defaults,
+};
 pub use keys::{
     INVALID_KEY, KEY_PREFIX, SLUG_LEN, check_key_id, generate_key, generate_slug, hash_key,
     is_slug, url_host,
@@ -117,6 +122,8 @@ pub struct ServerUseCases {
     pub sgd: Arc<dyn SgdStatusRepository>,
     /// Each entity's SGD document-type catalog and the DOCX templates tramitedoc keeps for it.
     pub sgd_templates: Arc<dyn SgdTemplateRepository>,
+    /// Fixed stamp position per document type and style.
+    pub stamps: Arc<dyn DocTypeStampRepository>,
     pub admins: Arc<dyn AdminAuthenticator>,
     /// End users behind a system (`X-Signer-Token`).
     pub signers: Arc<dyn SignerAuthenticator>,
@@ -149,6 +156,8 @@ impl ServerUseCases {
 mod asset_tests;
 #[cfg(test)]
 mod console_tests;
+#[cfg(test)]
+mod doc_type_stamp_tests;
 #[cfg(test)]
 mod profile_tests;
 #[cfg(test)]
