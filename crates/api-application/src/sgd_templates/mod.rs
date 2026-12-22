@@ -17,9 +17,12 @@ pub use validation::{
 
 /// The code is not in the entity's SGD catalog.
 pub const TYPE_NOT_IN_CATALOG: &str = "El SGD no tiene ese tipo de documento";
-/// Bootstrap import refused: the console owns the template.
-pub const TEMPLATE_EXISTS: &str =
-    "tramitedoc ya tiene una plantilla para este tipo: se gestiona desde la consola";
+/// Bootstrap import refused: tramitedoc already has one (update it with `base_sha256`).
+pub const TEMPLATE_EXISTS: &str = "tramitedoc ya tiene una plantilla para este tipo: para \
+     reemplazarla envía base_sha256 (el de la plantilla que descargaste)";
+/// Update refused: tramitedoc's template is no longer the version the SGD downloaded.
+pub const TEMPLATE_CHANGED: &str = "La plantilla cambió en tramitedoc desde que el SGD la \
+     descargó: descarga la versión actual y vuelve a aplicar el cambio";
 
 fn template_not_found() -> DomainError {
     DomainError::not_found("Plantilla no encontrada")

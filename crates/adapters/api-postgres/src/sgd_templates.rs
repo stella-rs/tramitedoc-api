@@ -228,6 +228,34 @@ impl SgdTemplateRepository for Postgres {
         })
     }
 
+    fn replace_template(
+        &self,
+        t: NewTenantTemplate,
+        expected_sha256: String,
+    ) -> BoxFuture<'_, Result<Option<TenantTemplate>>> {
+        Box::pin(async move {
+            let sql = format!(
+                "UPDATE tenant_templates SET filename = $3, docx = $4, sha256 = $5, size_bytes = $6, \
+                   source = $7, updated_at = NOW() \
+                 WHERE tenant_id = $1::uuid AND doc_type_code = $2 AND sha256 = $8 \
+                 RETURNING {TEMPLATE_COLUMNS}"
+            );
+            let r = sqlx::query(&sql)
+                .bind(&t.tenant_id)
+                .bind(&t.doc_type_code)
+                .bind(&t.filename)
+                .bind(&t.docx)
+                .bind(&t.sha256)
+                .bind(t.docx.len() as i32)
+                .bind(&t.source)
+                .bind(&expected_sha256)
+                .fetch_optional(self.pool())
+                .await
+                .map_err(write_error)?;
+            r.as_ref().map(template_row).transpose().map_err(db)
+        })
+    }
+
     fn delete_template<'a>(
         &'a self,
         tenant_id: &'a str,

@@ -1085,11 +1085,20 @@ Plantillas de los tipos que están en el catálogo (las huérfanas no aparecen),
 
 `{"code", "filename", "sha256", "docx_base64"}`; 404 `Plantilla no encontrada`.
 
-### `PUT /api/sgd/templates/{code}` (key de sistema): importación inicial
+### `PUT /api/sgd/templates/{code}` (key de sistema): importación inicial o actualización
 
 `{"docx_base64", "filename"?}` → 201 con los metadatos (`source: "sgd"`). Solo si el código está en
 el catálogo (404 `El SGD no tiene ese tipo de documento`) y tramitedoc **no** tiene plantilla para él
-(409 `tramitedoc ya tiene una plantilla para este tipo: se gestiona desde la consola`).
+(409 `tramitedoc ya tiene una plantilla para este tipo: para reemplazarla envía base_sha256 (el de
+la plantilla que descargaste)`).
+
+**Actualización desde el SGD**: con `"base_sha256"` (el `sha256` de la plantilla que el SGD
+descargó con `GET /api/sgd/templates/{code}`), reemplaza la de tramitedoc solo si sigue siendo esa
+versión → 200 con los metadatos nuevos (`source: "sgd"`). Si la consola u otro sistema la cambió
+entretanto, o tramitedoc no tiene plantilla para el tipo → 409 `La plantilla cambió en tramitedoc
+desde que el SGD la descargó: descarga la versión actual y vuelve a aplicar el cambio`, sin cambiar
+nada. `base_sha256` que no es un SHA-256 hex → 422. La comparación y el reemplazo son una sola
+operación: dos actualizaciones simultáneas no se pisan.
 
 ### `POST /api/sgd/templates/{code}/preview` (key de sistema)
 

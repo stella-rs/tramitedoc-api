@@ -59,8 +59,8 @@ pub use sgd::{
 };
 pub use sgd_templates::{
     CatalogSync, DocumentTypeView, DocumentTypes, MAX_SGD_TYPES, MAX_TEMPLATE_BYTES,
-    SgdTemplateInfo, SgdTypeInput, TEMPLATE_EXISTS, TYPE_NOT_IN_CATALOG, TypeGuide,
-    check_doc_type_code, in_sync, validate_docx,
+    SgdTemplateInfo, SgdTypeInput, TEMPLATE_CHANGED, TEMPLATE_EXISTS, TYPE_NOT_IN_CATALOG,
+    TypeGuide, check_doc_type_code, in_sync, validate_docx,
 };
 pub use tenants::normalize_issuer;
 pub use test_sign::{

@@ -89,6 +89,13 @@ pub trait SgdTemplateRepository: Send + Sync {
         &self,
         t: NewTenantTemplate,
     ) -> BoxFuture<'_, Result<Option<TenantTemplate>>>;
+    /// Replaces the type's template only while its stored SHA-256 is `expected_sha256` (`None`: it
+    /// changed or there is none).
+    fn replace_template(
+        &self,
+        t: NewTenantTemplate,
+        expected_sha256: String,
+    ) -> BoxFuture<'_, Result<Option<TenantTemplate>>>;
     /// False if there was none.
     fn delete_template<'a>(
         &'a self,

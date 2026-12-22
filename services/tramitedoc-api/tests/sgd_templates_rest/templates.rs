@@ -1,4 +1,4 @@
-//! Template uploads: the console's admin upload and the SGD's bootstrap import.
+//! Template uploads: the console's admin upload, the SGD's bootstrap import and its versioned update.
 
 use super::*;
 
@@ -112,7 +112,8 @@ pub async fn bootstrap_import(f: &Flow) {
         (s, v["detail"].as_str().unwrap()),
         (
             409,
-            "tramitedoc ya tiene una plantilla para este tipo: se gestiona desde la consola"
+            "tramitedoc ya tiene una plantilla para este tipo: para reemplazarla envía base_sha256 \
+             (el de la plantilla que descargaste)"
         )
     );
     let (s, _) = env
@@ -124,4 +125,38 @@ pub async fn bootstrap_import(f: &Flow) {
         )
         .await;
     assert_eq!(s, 404);
+}
+
+/// The SGD updates MEM with the SHA-256 it downloaded: 200 and the new version; the stale SHA → 409.
+pub async fn sgd_update(f: &Flow) {
+    let Flow { env, key, docx, .. } = f;
+    let (s, current) = env
+        .call(Method::GET, "/api/sgd/templates/MEM", key, None)
+        .await;
+    assert_eq!(s, 200, "{current}");
+    let base = current["sha256"].as_str().unwrap().to_string();
+    let v2 = [docx.as_slice(), b"\n"].concat();
+    let body = json!({"docx_base64": STANDARD.encode(&v2), "base_sha256": base});
+    let (s, v) = env
+        .call(
+            Method::PUT,
+            "/api/sgd/templates/MEM",
+            key,
+            Some(body.clone()),
+        )
+        .await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["source"], "sgd");
+    assert_ne!(v["sha256"].as_str().unwrap(), base);
+    // Same request again: its base is now stale.
+    let (s, v) = env
+        .call(Method::PUT, "/api/sgd/templates/MEM", key, Some(body))
+        .await;
+    assert_eq!(s, 409, "{v}");
+    assert!(
+        v["detail"]
+            .as_str()
+            .unwrap()
+            .contains("cambió en tramitedoc")
+    );
 }
