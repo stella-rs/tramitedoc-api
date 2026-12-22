@@ -99,14 +99,14 @@ impl SignBody {
         key: &api_domain::ApiKey,
         kind: SignKind,
         profiled: bool,
-    ) -> ApiResult<SignOptions> {
+    ) -> ApiResult<(SignOptions, Option<api_domain::DocTypeStamp>)> {
         let code = self
             .doc_type_code
             .take()
             .map(|c| c.trim().to_string())
             .filter(|c| !c.is_empty());
         let Some(code) = code else {
-            return Ok(self.options(kind, profiled));
+            return Ok((self.options(kind, profiled), None));
         };
         let mut o = self.options(kind, true);
         let stamp = api
@@ -121,7 +121,7 @@ impl SignBody {
         if !profiled {
             api_application::fill_sign_defaults(&mut o);
         }
-        Ok(o)
+        Ok((o, stamp))
     }
 }
 
@@ -192,7 +192,7 @@ async fn sign(
     let ctx = caller.context(api, &key).await?;
     let mut body: SignBody = raw.parse()?;
     let profile = body_profile(api, &key, &mut body).await?;
-    let opts = body.prepared(api, &key, kind, profile.is_some()).await?;
+    let (opts, _) = body.prepared(api, &key, kind, profile.is_some()).await?;
     let signed = api
         .server
         .sign_with_profile(&key, kind, &opts, profile.as_ref(), &ctx)

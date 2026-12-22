@@ -245,6 +245,24 @@ async fn session_takes_the_type_position() {
     assert_eq!(doc["options"]["stamp_x"], 0.02);
     assert_eq!(doc["options"]["page_mode"], "all");
 
+    // Locked: the request's extra positions are dropped (one signature, the type's position).
+    let placed = json!({
+        "url": format!("{}/a4-3p.pdf", env.www.base), "filename": "a4-3p.pdf",
+        "doc_type_code": "OFI",
+        "placements": [{"pages": [1, 2], "stamp_x": 0.1, "stamp_y": 0.1}],
+    });
+    let (s, created) = env
+        .call(
+            Method::POST,
+            "/api/sign-sessions",
+            &key,
+            Some("gore-juan"),
+            Some(placed),
+        )
+        .await;
+    assert_eq!(s, 201, "{created}");
+    assert_eq!(created["expected_signatures"], 1);
+
     // A bad code is the caller's mistake.
     let bad = json!({
         "url": format!("{}/a4-1p.pdf", env.www.base), "filename": "a4-1p.pdf",

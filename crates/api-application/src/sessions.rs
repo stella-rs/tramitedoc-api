@@ -5,12 +5,12 @@ use api_domain::{
     SignerIdentity,
 };
 use sha2::{Digest, Sha256};
-use td_application::signing::resolve_pages;
 use td_domain::{DomainError, Result};
 use tracing::warn;
 
 use super::client::SignContext;
 use super::keys::{hex, is_uuid};
+use super::session_layout::{check_layout, expected_signatures};
 use super::{Document, ServerUseCases};
 
 pub const SESSION_TICKET_PREFIX: &str = "tds_";
@@ -69,36 +69,29 @@ impl ServerUseCases {
         if req.filename.trim().is_empty() {
             return Err(DomainError::invalid("filename es requerido"));
         }
+        let mut options = req.options;
+        check_layout(&mut options)?;
         let original = self.load(&req.document).await?;
         let pages = td_pades::PdfDocument::parse(&original)?.page_count();
-        let opts = &req.options;
-        let mode = if opts.page_mode.is_empty() {
-            "all"
-        } else {
-            &opts.page_mode
-        };
-        let expected = resolve_pages(mode, &opts.pages, pages).len();
-        if expected == 0 {
-            return Err(DomainError::invalid(
-                "Ninguna página del documento coincide con page_mode/pages",
-            ));
-        }
+        let expected = expected_signatures(&options, pages)?;
 
-        let mut options = req.options;
         if !options.stamp_style.trim().is_empty() {
             options.stamp_style = super::profiles::check_stamp_style(&options.stamp_style)?;
         }
         // Resolved now: the agent gets the system's logo inline (`logo_png_base64`).
         if options.logo_png.is_none() {
+            let kind = if options.membrete {
+                td_application::SignKind::Membrete
+            } else {
+                td_application::SignKind::Document
+            };
             let probe = td_application::SignOptions {
                 stamp_style: options.stamp_style.clone(),
                 visto_bueno: options.visto_bueno,
                 logo_url: options.logo_url.clone(),
                 ..Default::default()
             };
-            options.logo_png = self
-                .resolve_logo(key, td_application::SignKind::Document, &probe)
-                .await;
+            options.logo_png = self.resolve_logo(key, kind, &probe).await;
         }
 
         let mut id = [0u8; 16];
@@ -146,8 +139,21 @@ impl ServerUseCases {
     }
 
     /// Session and original PDF for the agent.
-    pub async fn session_document(&self, id: &str, ticket: &str) -> Result<(SignSession, Vec<u8>)> {
+    /// The pending session for the agent; `agent_protocol` is what the agent declares
+    /// (`X-Tramitedoc-Session-Protocol`, 1 when absent).
+    pub async fn session_document(
+        &self,
+        id: &str,
+        ticket: &str,
+        agent_protocol: u32,
+    ) -> Result<(SignSession, Vec<u8>)> {
         let session = self.ticket_session(id, ticket).await?;
+        if agent_protocol < session.options.required_protocol() {
+            return Err(DomainError::conflict(
+                "Esta firma (membrete o varias posiciones) necesita una versión más reciente de \
+                 tramitedoc-agent: actualiza el agente y vuelve a firmar",
+            ));
+        }
         let original = self.sessions.original(id).await?.ok_or_else(not_found)?;
         Ok((session, original))
     }

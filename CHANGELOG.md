@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Sesiones con membrete y con varias posiciones** (protocolo 2 de sesiones):
+  `POST /api/sign-sessions` acepta `kind: "membrete"` (con `lugar_y_fecha` y `nombre_doc`; 1 firma)
+  y `placements` (hasta 10 posiciones firmadas una tras otra; se espera la suma de sus páginas). Un
+  sello del tipo bloqueado descarta `placements`. `GET /api/sign-sessions/{id}/document` entrega esas
+  sesiones solo a agentes que envían `X-Tramitedoc-Session-Protocol: 2` (si no, 409); las sesiones
+  simples no cambian. Redis guarda los campos nuevos solo cuando se usan.
+
 - **Posición de los sellos por tipo de documento** (esquema `0012`, tabla `doc_type_stamps`): por
   entidad, tipo del catálogo del SGD y estilo de sello, `page_mode`/`pages` y `stamp_x`/`stamp_y`
   fijos, con `locked` y `version`.

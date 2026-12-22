@@ -49,6 +49,37 @@ pub struct SessionOptions {
     pub stamp_style: String,
     /// The system's stored PNG, resolved at creation (sent to the agent as `logo_png_base64`).
     pub logo_png: Option<Vec<u8>>,
+    /// Letterhead signature (one signature on page 1) instead of a stamp.
+    pub membrete: bool,
+    /// Letterhead texts (required with `membrete`).
+    pub lugar_y_fecha: String,
+    pub nombre_doc: String,
+    /// Several stamp positions, signed one after another; empty = the single position above.
+    pub placements: Vec<SessionPlacement>,
+}
+
+/// One stamp position of a session with several.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SessionPlacement {
+    pub page_mode: String,
+    pub pages: Vec<i64>,
+    pub stamp_x: f64,
+    pub stamp_y: f64,
+}
+
+/// Agent session protocol that understands `membrete` and `placements` (header
+/// `X-Tramitedoc-Session-Protocol`); older agents would sign such a session as a plain stamp.
+pub const SESSION_PROTOCOL: u32 = 2;
+
+impl SessionOptions {
+    /// Lowest agent protocol that signs this session as intended.
+    pub fn required_protocol(&self) -> u32 {
+        if self.membrete || !self.placements.is_empty() {
+            SESSION_PROTOCOL
+        } else {
+            1
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

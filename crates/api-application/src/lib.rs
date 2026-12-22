@@ -23,6 +23,7 @@ mod profiles;
 mod receipts;
 mod samples;
 mod server_certs;
+mod session_layout;
 mod sessions;
 mod sgd;
 mod sgd_templates;
@@ -50,6 +51,7 @@ pub use profiles::{
 pub use receipts::{DeclaredUser, ReceiptCheck};
 pub use samples::{MAX_SAMPLE_BYTES, NewSample, validate_sample_pdf};
 pub use server_certs::UploadCertificate;
+pub use session_layout::MAX_PLACEMENTS;
 pub use sessions::{NewSession, SESSION_TICKET_PREFIX, SessionTicket};
 pub use sgd::{
     CertificateCounts, LogoSource, MAX_SGD_CHECKS_BYTES, SGD_NO_TENANT, SgdCertificate, SgdReport,
