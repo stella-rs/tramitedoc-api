@@ -25,7 +25,10 @@ pub use logos::{
 pub use profiles::{
     NewSigningProfile, SigningProfile, SigningProfileRepository, SigningProfileUpdate,
 };
-pub use sessions::{SessionOptions, SessionStatus, SignSession, SignSessionStore};
+pub use sessions::{
+    SESSION_PROTOCOL, SessionOptions, SessionPlacement, SessionStatus, SignSession,
+    SignSessionStore,
+};
 pub use sgd::{NewSgdStatus, SgdStatus, SgdStatusRepository};
 pub use sgd_templates::{
     NewSgdDocumentType, NewTenantTemplate, SgdDocumentType, SgdTemplateRepository, StoredTemplate,

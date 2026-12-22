@@ -1,10 +1,10 @@
 //! `/api/sign-sessions*` (2.x): DNIe signing on the user's PC; the system uses its API key, the agent a one-time ticket.
 
 use api_application::{NewSession, SESSION_TICKET_PREFIX};
-use api_domain::{SessionOptions, SignSession};
+use api_domain::{SessionOptions, SessionPlacement, SignSession};
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -17,6 +17,9 @@ use crate::error::{Mapping, map};
 use crate::extract::*;
 use crate::format::iso_micros;
 use crate::signing::{SignBody, body_profile, pdf_response};
+
+/// Header where the agent declares the session protocol it speaks (absent = 1).
+const PROTOCOL_HEADER: &str = "x-tramitedoc-session-protocol";
 use crate::{Api, ApiError, ApiResult, St};
 
 fn sessions(e: api_domain::DomainError) -> ApiError {
@@ -43,6 +46,19 @@ fn options_json(o: &SessionOptions) -> Value {
         "vb_orden": o.vb_orden, "tsa_url": o.tsa_url, "logo_url": o.logo_url,
         "stamp_style": o.stamp_style,
     });
+    // Protocol 2: letterhead texts and several positions, only when used (1.x agents never see them).
+    if o.membrete {
+        v["kind"] = json!("membrete");
+        v["lugar_y_fecha"] = json!(o.lugar_y_fecha);
+        v["nombre_doc"] = json!(o.nombre_doc);
+    }
+    if !o.placements.is_empty() {
+        v["placements"] = o
+            .placements
+            .iter()
+            .map(|p| json!({"page_mode": p.page_mode, "pages": p.pages, "stamp_x": p.stamp_x, "stamp_y": p.stamp_y}))
+            .collect();
+    }
     // The system's stored logo, inline (the agent prefers it over `logo_url`).
     if let Some(png) = &o.logo_png {
         v["logo_png_base64"] = json!(STANDARD.encode(png));
@@ -69,6 +85,57 @@ fn ticket(token: &str) -> ApiResult<&str> {
     }
 }
 
+/// `POST /api/sign-sessions`: the `/api/sign` fields plus the session's kind and positions.
+#[derive(Deserialize)]
+struct SessionBody {
+    #[serde(flatten)]
+    sign: SignBody,
+    /// "document" (default) or "membrete".
+    #[serde(default)]
+    kind: Option<String>,
+    /// Several stamp positions, signed one after another (documents only).
+    #[serde(default)]
+    placements: Vec<PlacementBody>,
+}
+
+impl Body for SessionBody {
+    const REQUIRED: &'static [&'static str] = &["url", "filename"];
+}
+
+#[derive(Deserialize)]
+struct PlacementBody {
+    #[serde(default)]
+    page_mode: String,
+    #[serde(default, deserialize_with = "lax_int_list")]
+    pages: Vec<i64>,
+    #[serde(default, deserialize_with = "lax_f64")]
+    stamp_x: f64,
+    #[serde(default, deserialize_with = "lax_f64")]
+    stamp_y: f64,
+}
+
+impl From<PlacementBody> for SessionPlacement {
+    fn from(p: PlacementBody) -> Self {
+        Self {
+            page_mode: p.page_mode,
+            pages: p.pages,
+            stamp_x: p.stamp_x,
+            stamp_y: p.stamp_y,
+        }
+    }
+}
+
+fn session_kind(raw: Option<&str>) -> ApiResult<SignKind> {
+    match raw.map(|k| k.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("") | Some("document") => Ok(SignKind::Document),
+        Some("membrete") => Ok(SignKind::Membrete),
+        Some(other) => Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("kind debe ser document o membrete (valor recibido: {other:?})"),
+        )),
+    }
+}
+
 /// System: prepares the document for the Zitadel user (`X-Signer-Token`) and returns the agent ticket once.
 pub(crate) async fn create(
     State(api): St,
@@ -78,14 +145,22 @@ pub(crate) async fn create(
 ) -> ApiResult<Response> {
     let key = key(&api, &token).await?;
     let ctx = caller.context(&api, &key).await?;
-    let mut body: SignBody = raw.parse()?;
-    let profile = body_profile(&api, &key, &mut body).await?;
-    let mut o = body
-        .prepared(&api, &key, SignKind::Document, profile.is_some())
+    let mut body: SessionBody = raw.parse()?;
+    let kind = session_kind(body.kind.as_deref())?;
+    let profile = body_profile(&api, &key, &mut body.sign).await?;
+    let (mut o, stamp) = body
+        .sign
+        .prepared(&api, &key, kind, profile.is_some())
         .await?;
     if let Some(p) = &profile {
-        api_application::apply_profile(&mut o, SignKind::Document, p);
+        api_application::apply_profile(&mut o, kind, p);
     }
+    // A locked type position decides alone: the request's extra positions are dropped.
+    let placements = if stamp.is_some_and(|s| s.locked) {
+        Vec::new()
+    } else {
+        body.placements.into_iter().map(Into::into).collect()
+    };
     let options = SessionOptions {
         visto_bueno: o.visto_bueno,
         motivo: o.motivo,
@@ -100,6 +175,10 @@ pub(crate) async fn create(
         logo_url: o.logo_url,
         stamp_style: o.stamp_style,
         logo_png: None,
+        membrete: kind == SignKind::Membrete,
+        lugar_y_fecha: o.lugar_y_fecha,
+        nombre_doc: o.nombre_doc,
+        placements,
     };
     let req = NewSession {
         document: api_application::Document::Url(o.url),
@@ -155,10 +234,16 @@ pub(crate) async fn document(
     State(api): St,
     Path(id): Path<String>,
     Bearer(token): Bearer,
+    headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
+    let protocol = headers
+        .get(PROTOCOL_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .unwrap_or(1);
     let (s, pdf) = api
         .server
-        .session_document(&id, ticket(&token)?)
+        .session_document(&id, ticket(&token)?, protocol)
         .await
         .map_err(sessions)?;
     Ok(Json(json!({

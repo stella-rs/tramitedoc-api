@@ -1360,6 +1360,25 @@ la PC del usuario lo firma y la API **verifica el resultado** antes de aceptarlo
 
 Cada sesión completada (o rechazada) queda en la auditoría con `action: "sign_session"`.
 
+### Membrete y varias posiciones (protocolo 2)
+
+`POST /api/sign-sessions` acepta además:
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `kind` | string | `document` (por defecto) o `membrete`. Con `membrete` se requieren `lugar_y_fecha` y `nombre_doc` (como en `/api/sign-membrete`); la sesión espera **1** firma, en la página 1. |
+| `placements` | object[] | Varias posiciones del sello (hasta 10), cada una `{"page_mode"?, "pages", "stamp_x", "stamp_y"}` (`page_mode` vacío = `list`). El agente las firma una tras otra sobre su propio resultado y entrega el PDF una vez; la sesión espera la suma de las páginas de todas. Solo con `kind: document`. |
+
+Datos inválidos (otro `kind`, membrete sin textos o con `placements`, posición fuera del documento,
+`page_mode` desconocido, `stamp_x`/`stamp_y` fuera de 0–1) → 422. Si el tipo del documento
+(`doc_type_code`) tiene el sello **bloqueado**, `placements` se descarta y manda la posición del tipo.
+
+Estas sesiones son de **protocolo 2**: el agente debe enviar `X-Tramitedoc-Session-Protocol: 2` en
+`GET /api/sign-sessions/{id}/document`. Sin esa cabecera (agentes anteriores) responde **409**
+`… actualiza el agente y vuelve a firmar`, porque un agente viejo firmaría un sello simple y la
+verificación no lo notaría. En protocolo 2, `options` trae `kind: "membrete"`, `lugar_y_fecha` y
+`nombre_doc`, o `placements`; las sesiones simples no cambian (sin claves nuevas).
+
 ## Diferencia con el agente WebSocket
 
 | Característica    | Agente de escritorio (`tramitedoc-agent`) | Servidor (`tramitedoc-api`) |

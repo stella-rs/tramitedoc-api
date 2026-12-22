@@ -1,8 +1,8 @@
 //! Redis sign sessions: `td:sign-session:{id}` JSON, `:original`/`:signed` PDFs, `:claim` (SET NX); all expire.
 
 use api_domain::{
-    BoxFuture, DomainError, Result, SessionOptions, SessionStatus, SignSession, SignSessionStore,
-    SignerIdentity,
+    BoxFuture, DomainError, Result, SessionOptions, SessionPlacement, SessionStatus, SignSession,
+    SignSessionStore, SignerIdentity,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -106,6 +106,24 @@ struct StoredOptions {
     stamp_style: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     logo_png_base64: Option<String>,
+    /// Absent in sessions stored before letterhead sessions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    membrete: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    lugar_y_fecha: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    nombre_doc: String,
+    /// Absent in sessions stored before several positions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    placements: Vec<StoredPlacement>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredPlacement {
+    page_mode: String,
+    pages: Vec<i64>,
+    stamp_x: f64,
+    stamp_y: f64,
 }
 
 fn to_json(s: &SignSession) -> Result<String> {
@@ -138,6 +156,19 @@ fn to_json(s: &SignSession) -> Result<String> {
             logo_url: o.logo_url.clone(),
             stamp_style: o.stamp_style.clone(),
             logo_png_base64: o.logo_png.as_ref().map(|b| STANDARD.encode(b)),
+            membrete: o.membrete,
+            lugar_y_fecha: o.lugar_y_fecha.clone(),
+            nombre_doc: o.nombre_doc.clone(),
+            placements: o
+                .placements
+                .iter()
+                .map(|p| StoredPlacement {
+                    page_mode: p.page_mode.clone(),
+                    pages: p.pages.clone(),
+                    stamp_x: p.stamp_x,
+                    stamp_y: p.stamp_y,
+                })
+                .collect(),
         },
         original_hash: s.original_hash.clone(),
         expected_signatures: s.expected_signatures,
@@ -185,6 +216,19 @@ fn from_json(raw: &str) -> Result<SignSession> {
                 .map(|b| STANDARD.decode(b))
                 .transpose()
                 .map_err(|e| DomainError::internal(format!("sesión: logo ilegible: {e}")))?,
+            membrete: o.membrete,
+            lugar_y_fecha: o.lugar_y_fecha,
+            nombre_doc: o.nombre_doc,
+            placements: o
+                .placements
+                .into_iter()
+                .map(|p| SessionPlacement {
+                    page_mode: p.page_mode,
+                    pages: p.pages,
+                    stamp_x: p.stamp_x,
+                    stamp_y: p.stamp_y,
+                })
+                .collect(),
         },
         original_hash: s.original_hash,
         expected_signatures: s.expected_signatures,
@@ -268,40 +312,4 @@ impl SignSessionStore for Redis {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sessions_round_trip_and_old_ones_still_load() {
-        let session = SignSession {
-            id: "s".into(),
-            api_key_id: "k".into(),
-            ticket_hash: "t".into(),
-            signer: SignerIdentity::default(),
-            filename: "a.pdf".into(),
-            options: SessionOptions {
-                stamp_style: "recibido".into(),
-                logo_png: Some(vec![0x89, b'P', b'N', b'G']),
-                ..Default::default()
-            },
-            original_hash: "h".into(),
-            expected_signatures: 1,
-            status: SessionStatus::Pending,
-            error: None,
-            created_at: 1,
-            expires_at: 2,
-        };
-        let json = to_json(&session).unwrap();
-        assert_eq!(from_json(&json).unwrap(), session);
-        // A session stored by the previous version (no stamp_style / logo).
-        let mut v: serde_json::Value = serde_json::from_str(&json).unwrap();
-        let o = v["options"].as_object_mut().unwrap();
-        o.remove("stamp_style");
-        o.remove("logo_png_base64");
-        let old = from_json(&v.to_string()).unwrap();
-        assert_eq!(
-            (old.options.stamp_style.as_str(), old.options.logo_png),
-            ("", None)
-        );
-    }
-}
+mod tests;
