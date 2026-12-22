@@ -69,6 +69,9 @@ pub(crate) struct SignBody {
     /// Signing profile (2.x): defaults for the fields left empty, and the signature level.
     #[serde(default)]
     profile_id: Option<String>,
+    /// SGD document type (2.x): its fixed stamp position for the request's style, if configured.
+    #[serde(default)]
+    doc_type_code: Option<String>,
 }
 
 /// The body's `profile_id`, which must be global or the key's own.
@@ -84,6 +87,41 @@ pub(crate) async fn body_profile(
             let p = api.server.profile_for(key, &id).await;
             Ok(Some(p.map_err(|e| map(e, Mapping::Admin))?))
         }
+    }
+}
+
+impl SignBody {
+    /// The request's options with the type's stamp applied (before any profile), and the defaults
+    /// a profile would have filled when there is none.
+    pub(crate) async fn prepared(
+        mut self,
+        api: &Api,
+        key: &api_domain::ApiKey,
+        kind: SignKind,
+        profiled: bool,
+    ) -> ApiResult<SignOptions> {
+        let code = self
+            .doc_type_code
+            .take()
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty());
+        let Some(code) = code else {
+            return Ok(self.options(kind, profiled));
+        };
+        let mut o = self.options(kind, true);
+        let stamp = api
+            .server
+            .stamp_for(key, &code, &o)
+            .await
+            // An invalid `doc_type_code` is the caller's mistake (422), not a signing failure (500).
+            .map_err(|e| map(e, Mapping::Sessions))?;
+        if let Some(s) = &stamp {
+            api_application::apply_doc_type_stamp(&mut o, kind, s);
+        }
+        if !profiled {
+            api_application::fill_sign_defaults(&mut o);
+        }
+        Ok(o)
     }
 }
 
@@ -154,7 +192,7 @@ async fn sign(
     let ctx = caller.context(api, &key).await?;
     let mut body: SignBody = raw.parse()?;
     let profile = body_profile(api, &key, &mut body).await?;
-    let opts = body.options(kind, profile.is_some());
+    let opts = body.prepared(api, &key, kind, profile.is_some()).await?;
     let signed = api
         .server
         .sign_with_profile(&key, kind, &opts, profile.as_ref(), &ctx)

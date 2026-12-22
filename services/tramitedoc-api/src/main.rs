@@ -71,6 +71,7 @@ fn server_use_cases(
         samples: db.clone(),
         sgd: db.clone(),
         sgd_templates: db.clone(),
+        stamps: db.clone(),
         profiles: db,
         admins: zitadel.clone(),
         signers: zitadel,

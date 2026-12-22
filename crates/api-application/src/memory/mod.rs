@@ -9,6 +9,7 @@ use td_domain::Result;
 use td_domain::ports::BoxFuture;
 
 mod certificates;
+mod doc_type_stamps;
 mod logos;
 mod sessions;
 mod sgd;
@@ -17,6 +18,7 @@ mod tenant_assets;
 mod tenants;
 
 pub use certificates::MemoryCertificates;
+pub use doc_type_stamps::MemoryDocTypeStamps;
 pub use logos::MemoryLogos;
 pub use sessions::{DisabledSessions, MemorySessions, StaticSigners};
 pub use sgd::MemorySgdStatus;

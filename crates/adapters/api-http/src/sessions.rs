@@ -80,7 +80,9 @@ pub(crate) async fn create(
     let ctx = caller.context(&api, &key).await?;
     let mut body: SignBody = raw.parse()?;
     let profile = body_profile(&api, &key, &mut body).await?;
-    let mut o = body.options(SignKind::Document, profile.is_some());
+    let mut o = body
+        .prepared(&api, &key, SignKind::Document, profile.is_some())
+        .await?;
     if let Some(p) = &profile {
         api_application::apply_profile(&mut o, SignKind::Document, p);
     }

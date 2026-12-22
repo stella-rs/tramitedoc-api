@@ -191,6 +191,7 @@ curl -X POST https://api.firma.example.gob.pe/api/sign \
 | `stamp_x`        | float   |     | `0.0`              | Posición X del sello (0–1, relativo al ancho). `0.0` usa el default. |
 | `stamp_y`        | float   |     | `0.0`              | Posición Y del sello (0–1, relativo al alto). `0.0` usa el default.  |
 | `profile_id`     | string  |     | —                  | UUID de un [perfil de firma](#perfiles-de-firma) global o de la key. |
+| `doc_type_code`  | string  |     | —                  | 2.x: tipo de documento del SGD; aplica la [posición del sello del tipo](#posición-de-los-sellos-por-tipo-2x). |
 
 \* Se requiere `pfx_url` **o** `certificate_id`.
 
@@ -1132,6 +1133,55 @@ El cuerpo se ignora. Respuesta 200 como [`test-sign-pdf`](#firmar-un-pdf-subido-
 - `DELETE` → 204 (también para huérfanas); 404 `Plantilla no encontrada`.
 
 ---
+
+## Posición de los sellos por tipo (2.x)
+
+Cada entidad fija **dónde va cada sello** en los documentos de cada tipo de su catálogo: una fila por
+tipo y estilo (`firma`, `visto_bueno`, `solo_logo`, `recibido`) con `page_mode`/`pages` y
+`stamp_x`/`stamp_y` (fracciones de la página, 0–1). La editan el SGD (key de sistema) y la consola
+(admin); los dos escriben aquí, así que no hay nada que replicar.
+
+**Al firmar**: si `POST /api/sign` o `POST /api/sign-sessions` traen `doc_type_code` y la key es de
+una entidad, se busca el sello del tipo para el estilo de la petición (`stamp_style`; si falta,
+`visto_bueno: true` → `visto_bueno`, si no `firma`):
+
+- Sin fila para ese tipo y estilo: no cambia nada.
+- `locked: false`: completa la posición si la petición no trae una (`stamp_x` y `stamp_y` en `0`) y
+  las páginas si no trae `page_mode`.
+- `locked: true`: la posición y las páginas del tipo mandan sobre las de la petición.
+- Se aplica antes del perfil (`profile_id`), que completa lo que quede vacío. El membrete no tiene
+  posición.
+- `doc_type_code` vacío se ignora; inválido (> 20 caracteres, `/` o caracteres de control) o con
+  una key sin entidad → 422.
+
+**Versiones**: cada fila tiene `version` (1 al crearla, +1 en cada cambio). Quien edita envía la
+`version` que leyó; si otro la cambió entretanto → 409 `La posición del sello cambió desde que se
+leyó: vuelve a cargarla`. Sin `version`, el `PUT` crea o sobrescribe.
+
+Fila:
+
+```json
+{ "code": "OFI", "stamp_style": "firma", "page_mode": "last", "pages": [],
+  "stamp_x": 0.6, "stamp_y": 0.12, "locked": true, "version": 3,
+  "updated_by": "sgd:<key id> | console:<sub del admin>", "updated_at": "…" }
+```
+
+| Ruta | Credencial | Qué hace |
+| --- | --- | --- |
+| `GET /api/sgd/stamps` | key de sistema | `{"stamps": [...]}` de su entidad, por tipo y estilo |
+| `PUT /api/sgd/document-types/{code}/stamps/{style}` | key de sistema | Crea o cambia (200 la fila) |
+| `DELETE /api/sgd/document-types/{code}/stamps/{style}` | key de sistema | 204; 404 si no había |
+| `GET /api/admin/tenants/{tenant_ref}/stamps` | admin | Igual que la del SGD |
+| `PUT /api/admin/tenants/{tenant_ref}/document-types/{code}/stamps/{style}` | admin | Crea o cambia |
+| `DELETE /api/admin/tenants/{tenant_ref}/document-types/{code}/stamps/{style}` | admin | 204; 404 si no había |
+
+Cuerpo del `PUT`: `{"page_mode", "stamp_x", "stamp_y", "pages"?, "locked"?, "version"?}`.
+`page_mode` es `first`, `last`, `all` o `list` (con `list`, `pages` de 1 a 50 páginas desde la 1;
+con los demás, `pages` se ignora). El tipo debe estar en el catálogo (404 `El SGD no tiene ese tipo
+de documento`); datos inválidos → 422. Las filas se borran con la entidad, no con el tipo.
+
+Pendiente: posición dinámica (ubicar la firma junto a un texto de la plantilla, p. ej.
+`DOCUMENTO FIRMADO DIGITALMENTE POR:`), con la posición fija como respaldo.
 
 ## Códigos de error
 
