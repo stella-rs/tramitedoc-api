@@ -24,16 +24,16 @@ publish = false
 
 [workspace.dependencies]
 # Signing engine from tramitedoc-agent: bump the rev in every entry at once (all ten together).
-td-domain = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
-td-application = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
-td-x509 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
-td-pades = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
-td-pkcs12 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
-td-net = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
-td-os = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
-td-proto = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
-td-grpc = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
-td-legacy-json = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
+td-domain = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "58fc1c3" }
+td-application = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "58fc1c3" }
+td-x509 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "58fc1c3" }
+td-pades = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "58fc1c3" }
+td-pkcs12 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "58fc1c3" }
+td-net = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "58fc1c3" }
+td-os = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "58fc1c3" }
+td-proto = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "58fc1c3" }
+td-grpc = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "58fc1c3" }
+td-legacy-json = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "58fc1c3" }
 
 # Internal crates
 api-domain = { path = "crates/api-domain" }

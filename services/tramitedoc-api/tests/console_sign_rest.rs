@@ -240,3 +240,28 @@ async fn test_sign_pdf_and_validate_pdf() {
         .await;
     assert_eq!(s, 422);
 }
+
+/// `/ByteRange` comes from the uploaded PDF: out of the file it is an invalid signature, not a dropped request.
+#[tokio::test]
+async fn a_hostile_byte_range_is_an_invalid_signature() {
+    let server = common::test_server(Arc::new(MemoryKeys::default()));
+    let c = Client {
+        base: common::spawn(server).await,
+        http: reqwest::Client::new(),
+    };
+    let body = json!({"pdf_base64": test_pdf("a4-1p.pdf")});
+    let (_, run) = c.admin("/api/admin/test-sign-pdf", body).await;
+    let mut pdf = STANDARD
+        .decode(run["pdf_base64"].as_str().unwrap())
+        .unwrap();
+    let open = b"/ByteRange";
+    let at = pdf.windows(open.len()).position(|w| w == open).unwrap() + open.len();
+    let end = at + pdf[at..].iter().position(|b| *b == b']').unwrap();
+    let hostile = format!("{:<1$}", " [0 9999999 0 10", end - at);
+    assert_eq!(hostile.len(), end - at, "mismo tamaño: no mueve el resto");
+    pdf[at..end].copy_from_slice(hostile.as_bytes());
+
+    let body = json!({"pdf_base64": STANDARD.encode(pdf)});
+    let (s, v) = c.admin("/api/admin/validate-pdf", body).await;
+    assert_eq!((s, v["valid"].as_bool()), (200, Some(false)), "{v}");
+}
