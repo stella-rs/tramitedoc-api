@@ -50,7 +50,8 @@ La prueba es `services/tramitedoc-api/tests/contract_rest.rs`.
 Campos que la 2.x **agrega** sin cambiar los de la 1.x (la prueba no los compara):
 
 - Auditoría: `signer` (usuario de Zitadel: `sub`, `name`, `email`, `dni`, `mfa`), `cert_subject`,
-  `cert_serial`, `client_ip` y `session_id`, solo cuando existen.
+  `cert_serial`, `client_ip` y `session_id`, solo cuando existen. Los `id` de sus filas ya no son
+  consecutivos (los eventos de la 2.x también usan números), así que no se comparan.
 - Keys: `require_signer`, solo cuando está activo.
 - Endpoints nuevos `/api/sign-sessions*` (firma con DNIe) y la cabecera opcional `X-Signer-Token`.
 - Campo opcional `stamp_style` en `/api/sign` y endpoints nuevos `/api/admin/keys/{id}/logos*`

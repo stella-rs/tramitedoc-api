@@ -30,7 +30,7 @@ async fn test_certificate_never_signs_for_real() {
     };
     let ctx = SignContext {
         signer: Some(signer.clone()),
-        client_ip: None,
+        ..Default::default()
     };
     match s
         .sign_with_profile(&k, SignKind::Document, &opts, None, &ctx)
@@ -61,6 +61,7 @@ async fn test_certificate_never_signs_for_real() {
         allowed_subjects: vec![],
         tenant: None,
         is_test: true,
+        key: None,
     };
     assert!(invalid(s.upload_certificate(upload).await).contains("entidad"));
     let detach = ServerCertificateUpdate {
@@ -193,7 +194,7 @@ async fn test_run_picks_sample_guide_and_entity_cert() {
 
     // Guide: the request's profile > the sample's; without either, the request's style > the sample's.
     let g = s
-        .test_guide(&ka, None, None, Some(&with_profile))
+        .test_guide(&ka, None, None, Some(&(&with_profile).into()))
         .await
         .unwrap();
     assert_eq!(g.profile.map(|p| p.id), Some(own.id.clone()));
@@ -202,7 +203,7 @@ async fn test_run_picks_sample_guide_and_entity_cert() {
             &ka,
             Some(&global.id),
             Some("solo_logo"),
-            Some(&with_profile),
+            Some(&(&with_profile).into()),
         )
         .await
         .unwrap();
@@ -210,13 +211,16 @@ async fn test_run_picks_sample_guide_and_entity_cert() {
         (g.profile.map(|p| p.id), g.stamp_style.as_str()),
         (Some(global.id.clone()), "")
     );
-    let g = s.test_guide(&ka, None, None, Some(&styled)).await.unwrap();
+    let g = s
+        .test_guide(&ka, None, None, Some(&(&styled).into()))
+        .await
+        .unwrap();
     assert_eq!(
         (g.profile.is_none(), g.stamp_style.as_str()),
         (true, "recibido")
     );
     let g = s
-        .test_guide(&ka, None, Some("solo_logo"), Some(&styled))
+        .test_guide(&ka, None, Some("solo_logo"), Some(&(&styled).into()))
         .await
         .unwrap();
     assert_eq!(g.stamp_style, "solo_logo");
@@ -228,28 +232,48 @@ async fn test_run_picks_sample_guide_and_entity_cert() {
     let real = cert(&s, &a, "12", false).await;
     let other = cert(&s, &b, "13", true).await;
     let builtin: (&[u8], &str) = (b"builtin", "x");
-    let c = s.test_certificate(&ka, None, builtin).await.unwrap();
+    let c = s.test_certificate(&ka, None, None, builtin).await.unwrap();
     assert_eq!(
         (c.id.as_deref(), c.pfx.as_slice(), c.password.as_str()),
         (Some(newest.id.as_str()), &b"11"[..], "clave-11")
     );
     let c = s
-        .test_certificate(&ka, Some(&older.id), builtin)
+        .test_certificate(&ka, Some(&older.id), None, builtin)
         .await
         .unwrap();
     assert_eq!(c.id, Some(older.id.clone()));
-    forbidden(s.test_certificate(&ka, Some(&real.id), builtin).await);
-    forbidden(s.test_certificate(&ka, Some(&other.id), builtin).await);
-    forbidden(s.test_certificate(&legacy, Some(&older.id), builtin).await);
-    invalid(s.test_certificate(&ka, Some("nope"), builtin).await);
+    forbidden(
+        s.test_certificate(&ka, Some(&real.id), None, builtin)
+            .await
+            .map_err(Into::into),
+    );
+    forbidden(
+        s.test_certificate(&ka, Some(&other.id), None, builtin)
+            .await
+            .map_err(Into::into),
+    );
+    forbidden(
+        s.test_certificate(&legacy, Some(&older.id), None, builtin)
+            .await
+            .map_err(Into::into),
+    );
+    invalid(
+        s.test_certificate(&ka, Some("nope"), None, builtin)
+            .await
+            .map_err(Into::into),
+    );
     let off = ServerCertificateUpdate {
         is_active: Some(false),
         ..Default::default()
     };
     s.update_certificate(&newest.id, off).await.unwrap();
-    let c = s.test_certificate(&ka, None, builtin).await.unwrap();
+    let c = s.test_certificate(&ka, None, None, builtin).await.unwrap();
     assert_eq!(c.id, Some(older.id.clone()));
-    forbidden(s.test_certificate(&ka, Some(&newest.id), builtin).await);
+    forbidden(
+        s.test_certificate(&ka, Some(&newest.id), None, builtin)
+            .await
+            .map_err(Into::into),
+    );
     let listed: Vec<String> = s
         .test_certificates_of(&a.slug)
         .await

@@ -42,11 +42,7 @@ pub(crate) async fn create(
     caller: Caller,
     raw: RawJson,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
-    let key = api
-        .server
-        .authenticate(&token)
-        .await
-        .map_err(|e| map(e, Mapping::Signing))?;
+    let key = crate::sgd::system(&api, &token).await?;
     let ctx = caller.context(&api, &key).await?;
     let body: ReceiptBody = raw.parse()?;
     let pdf = STANDARD
@@ -63,6 +59,7 @@ pub(crate) async fn create(
         .record_receipt(&key, &pdf, declared, &ctx)
         .await
         .map_err(|e| map(e, Mapping::Sessions))?;
+    crate::audit_trail::recorded();
     Ok((
         StatusCode::CREATED,
         Json(json!({

@@ -57,9 +57,11 @@ impl Caller {
             .authenticate_signer(key, self.signer_token.as_deref())
             .await
             .map_err(|e| map(e, Mapping::Signing))?;
+        crate::audit_trail::signer(signer.as_ref());
         Ok(SignContext {
             signer,
             client_ip: self.client_ip.clone(),
+            certificate_key: None,
         })
     }
 }

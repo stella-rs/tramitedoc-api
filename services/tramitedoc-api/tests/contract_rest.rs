@@ -256,6 +256,14 @@ async fn rest_session_matches_python_api() {
                 }
             }
         }
+        // Row ids are opaque and 2.x events take some too: only the order counts.
+        for v in [&mut got, &mut want] {
+            if let Some(rows) = v.pointer_mut("/body/audit").and_then(Value::as_array_mut) {
+                for row in rows.iter_mut().filter_map(Value::as_object_mut) {
+                    row.remove("id");
+                }
+            }
+        }
         // FastAPI sends `content-type: application/json` on bodiless 204s.
         if status == 204 {
             for v in [&mut got, &mut want] {

@@ -1,4 +1,4 @@
-# `docker compose up -d tramitedoc-db tramitedoc-redis` for dev; `up -d --build` (needs GITHUB_TOKEN) adds the API on :8000.
+# `docker compose up -d tramitedoc-db tramitedoc-redis tramitedoc-converter` for dev; `up -d --build` (needs GITHUB_TOKEN) adds the API on :8000.
 
 services:
   tramitedoc-db:
@@ -32,6 +32,21 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # DOCX → PDF of the templates (no authentication: only on this machine)
+  tramitedoc-converter:
+    build:
+      context: docker/converter
+    image: tramitedoc-converter
+    container_name: tramitedoc-converter
+    ports:
+      - "127.0.0.1:3010:3000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   tramitedoc-api:
     build:
       context: .
@@ -45,6 +60,7 @@ services:
     environment:
       APP__DATABASE__URL: postgresql://tramitedoc:${DB_PASSWORD:-tramitedoc_dev}@tramitedoc-db:5432/tramitedoc
       APP__REDIS__URL: redis://tramitedoc-redis:6379/0
+      APP__CONVERTER__URL: http://tramitedoc-converter:3000
     ports:
       - "8000:8000"
     depends_on:
@@ -52,6 +68,8 @@ services:
         condition: service_healthy
       tramitedoc-redis:
         condition: service_healthy
+      tramitedoc-converter:
+        condition: service_started
     restart: unless-stopped
 
 secrets:

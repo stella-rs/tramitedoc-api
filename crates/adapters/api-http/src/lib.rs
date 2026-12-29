@@ -1,12 +1,15 @@
 //! Server-mode REST API, 1.x FastAPI-compatible (`contracts/rest/session.json`), plus 2.x DNIe sign sessions.
 
 mod admin;
+mod admin_audit;
 mod admin_console;
 mod admin_logos;
 mod admin_profiles;
 mod admin_samples;
 mod admin_tenants;
 mod admin_tests;
+mod audit_rules;
+mod audit_trail;
 mod certificates;
 mod certificates_admin;
 mod context;
@@ -18,9 +21,13 @@ pub mod format;
 mod receipts;
 mod sessions;
 mod sgd;
+mod sgd_manage;
 mod sgd_templates;
+mod sgd_test_certificates;
 mod signing;
+mod tenant_users;
 mod test_templates;
+mod type_tests;
 
 use std::sync::Arc;
 
@@ -73,6 +80,14 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
             get(sgd::list_certificates).post(sgd::upload_certificate),
         )
         .route(
+            "/api/sgd/test-certificates",
+            get(sgd_test_certificates::list).post(sgd_test_certificates::generate),
+        )
+        .route(
+            "/api/sgd/test-certificates/{id}",
+            patch(sgd_test_certificates::update).delete(sgd_test_certificates::delete),
+        )
+        .route(
             "/api/sgd/certificates/{id}",
             patch(sgd::update_certificate).delete(sgd::delete_certificate),
         )
@@ -90,6 +105,18 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
             get(sgd_templates::get_template).put(sgd_templates::import_template),
         )
         .route(
+            "/api/sgd/templates/{code}/pdf",
+            get(sgd_manage::get_pdf)
+                .put(sgd_manage::put_pdf)
+                .delete(sgd_manage::delete_pdf),
+        )
+        .route(
+            "/api/sgd/logos",
+            get(sgd_manage::get_logos)
+                .put(sgd_manage::put_logos)
+                .delete(sgd_manage::delete_logos),
+        )
+        .route(
             "/api/sgd/templates/{code}/preview",
             post(sgd_templates::preview),
         )
@@ -102,6 +129,25 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
             get(sgd_templates::admin_get_template)
                 .put(sgd_templates::admin_put_template)
                 .delete(sgd_templates::admin_delete_template),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/templates/{code}/pdf",
+            get(type_tests::admin_template_pdf)
+                .put(type_tests::admin_put_pdf)
+                .delete(type_tests::admin_delete_pdf),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/document-types/{code}/guide",
+            put(type_tests::admin_put_guide),
+        )
+        .route("/api/sgd/users", put(tenant_users::sgd_put))
+        .route(
+            "/api/admin/tenants/{tenant_ref}/users",
+            get(tenant_users::admin_list),
+        )
+        .route(
+            "/api/admin/tenants/{tenant_ref}/test-certificates",
+            post(certificates_admin::generate_test),
         )
         .route("/api/sgd/stamps", get(doc_type_stamps::sgd_list))
         .route(
@@ -148,7 +194,7 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
                 .put(admin_logos::put)
                 .delete(admin_logos::delete),
         )
-        .route("/api/admin/audit", get(admin::audit))
+        .route("/api/admin/audit", get(admin_audit::audit))
         .route(
             "/api/admin/tenants",
             get(admin_tenants::list).post(admin_tenants::create),
@@ -161,7 +207,9 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
         )
         .route(
             "/api/admin/tenants/{tenant_ref}/logos",
-            get(admin_logos::tenant_list),
+            get(admin_logos::tenant_list)
+                .put(admin_logos::tenant_put_all)
+                .delete(admin_logos::tenant_delete_all),
         )
         .route(
             "/api/admin/tenants/{tenant_ref}/logos/{kind}",
@@ -203,6 +251,10 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
                 .patch(admin_profiles::update_profile)
                 .delete(admin_profiles::delete_profile),
         )
+        .route_layer(axum::middleware::from_fn_with_state(
+            api.clone(),
+            audit_trail::layer,
+        ))
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "Not Found") })
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(api)

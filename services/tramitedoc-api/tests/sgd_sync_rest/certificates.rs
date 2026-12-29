@@ -57,11 +57,13 @@ async fn certificates_of_the_entity() {
             "issuer",
             "serial",
             "dni",
+            "holder_name",
             "not_before",
             "not_after",
             "allowed_subjects",
             "tenant_id",
             "is_test",
+            "has_key",
             "is_active",
             "created_at",
             "last_used_at"

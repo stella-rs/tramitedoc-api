@@ -53,6 +53,13 @@ Por capas, como viper (`config-rs`): valores por defecto < `config/default.toml`
 [`.env.example`](.env.example). Detalle en
 [`docs/api-rest.md`](docs/api-rest.md#configuración).
 
+### Conversor de plantillas
+
+Para probar la firma de las plantillas DOCX se convierten a PDF con [`docker/converter`](docker/converter/Dockerfile)
+(Gotenberg con LibreOffice). En desarrollo lo levanta `make db/up` en `localhost:3010`; en producción,
+despliega esa imagen en la misma red privada y define `APP__CONVERTER__URL`. No tiene autenticación: no
+la publiques. Sin conversor solo dejan de funcionar esas pruebas.
+
 ### Logs
 
 `tracing` con salida JSON, un objeto por línea al estilo zerolog, o `pretty` para desarrollo
@@ -71,6 +78,8 @@ crates/
 └── adapters/
     ├── api-http/       entrada: REST (axum), compatible con la de FastAPI de la 1.x
     ├── api-grpc/       entrada: gRPC (tonic) en el mismo puerto
+    ├── api-gotenberg/  salida: plantillas DOCX → PDF (Gotenberg)
+    ├── api-testca/     salida: certificados de prueba generados (.pfx)
     ├── api-postgres/   salida: PostgreSQL (sqlx), esquema de la 1.x
     └── api-zitadel/    salida: JWT de administradores (Zitadel)
 services/
@@ -94,6 +103,7 @@ El material de prueba está en [`test/`](test/README.md). Todo se corre con `mak
 | `make test-db/docker` | PostgreSQL real en un contenedor desechable (como la CI) |
 | `TD_TEST_DATABASE_URL=postgres://… make test-db` | PostgreSQL real en una base propia (se borra) |
 | `TD_TEST_REDIS_URL=redis://… make test-redis` | Redis real |
+| `TD_TEST_CONVERTER_URL=http://localhost:3010 make test-converter` | Conversor DOCX → PDF real |
 | `make check` | Formato, clippy y pruebas |
 
 - **Contrato REST**: `contracts/rest/session.json`, 64 pasos capturados de la 1.x.

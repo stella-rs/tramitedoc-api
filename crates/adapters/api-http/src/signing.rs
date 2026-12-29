@@ -23,6 +23,9 @@ pub(crate) struct SignBody {
     filename: String,
     #[serde(default)]
     certificate_id: String,
+    /// 2.x: key of that server certificate, when it has one.
+    #[serde(default)]
+    certificate_key: Option<String>,
     #[serde(default)]
     pin: String,
     #[serde(default)]
@@ -184,15 +187,14 @@ async fn sign(
     kind: SignKind,
     raw: RawJson,
 ) -> ApiResult<Response> {
-    let key = api
-        .server
-        .authenticate(token)
-        .await
-        .map_err(|e| map(e, Mapping::Signing))?;
-    let ctx = caller.context(api, &key).await?;
+    let key = crate::sgd::system(api, token).await?;
+    let mut ctx = caller.context(api, &key).await?;
     let mut body: SignBody = raw.parse()?;
+    ctx.certificate_key = body.certificate_key.take();
     let profile = body_profile(api, &key, &mut body).await?;
     let (opts, _) = body.prepared(api, &key, kind, profile.is_some()).await?;
+    // From here on the use case records it, also when it refuses to sign.
+    crate::audit_trail::recorded();
     let signed = api
         .server
         .sign_with_profile(&key, kind, &opts, profile.as_ref(), &ctx)

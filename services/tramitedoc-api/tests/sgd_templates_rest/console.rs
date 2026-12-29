@@ -2,8 +2,8 @@
 
 use super::*;
 
-/// Shrinks the catalog and checks the console view (sync state, sample, orphans).
-pub async fn document_types(f: &Flow, sample: &Value) {
+/// Shrinks the catalog and checks the console view (sync state, guide, orphans).
+pub async fn document_types(f: &Flow) {
     let Flow {
         env,
         tid,
@@ -45,7 +45,7 @@ pub async fn document_types(f: &Flow, sample: &Value) {
                 t["code"].as_str().unwrap(),
                 !t["template"].is_null(),
                 t["in_sync"].as_bool().unwrap(),
-                !t["sample"].is_null(),
+                !t["guide"].is_null(),
             )
         })
         .collect();
@@ -68,18 +68,14 @@ pub async fn document_types(f: &Flow, sample: &Value) {
             "sgd_template_sha256",
             "template",
             "in_sync",
-            "sample",
-            "guide"
+            "guide",
+            "pdf"
         ]
     );
     assert_eq!(keys_of(&ofi["template"]), META);
     assert_eq!(
-        (
-            &ofi["group"],
-            &ofi["sample"]["id"],
-            &ofi["guide"]["stamp_style"]
-        ),
-        (&json!("SAL"), &sample["id"], &json!("visto_bueno"))
+        (&ofi["group"], &ofi["guide"]["stamp_style"]),
+        (&json!("SAL"), &json!("visto_bueno"))
     );
     assert_eq!(types[0]["active"], false);
     let orphans = v["orphans"].as_array().unwrap();

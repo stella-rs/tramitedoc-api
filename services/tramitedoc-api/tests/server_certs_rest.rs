@@ -283,3 +283,68 @@ async fn step_up_signals_mfa_and_reauth() {
     assert_eq!(s, 200, "{v}");
     assert_eq!(v["certificates"][0]["id"], id.as_str());
 }
+
+/// The certificate's key: asked after the second factor and the ownership, wrong ones audited, five of them lock it.
+#[tokio::test]
+async fn a_protected_certificate_signs_only_with_its_key() {
+    const KEY: &str = "clave del gerente";
+    let env = Env::new().await;
+    let (_, cert) = env.upload("prueba123").await;
+    assert_eq!(cert["has_key"], json!(false));
+    let id = cert["id"].as_str().unwrap().to_string();
+    let path = format!("/api/admin/certificates/{id}");
+    let (s, v) = env
+        .admin(Method::PATCH, &path, Some(json!({"certificate_key": KEY})))
+        .await;
+    assert_eq!((s, &v["has_key"]), (200, &json!(true)), "{v}");
+    let key = env.key().await;
+    let sign = async |route: &str, signer: &str, k: Option<&str>| {
+        let body = json!({
+            "url": format!("{}/a4-1p.pdf", env.www.base), "filename": "a4-1p.pdf",
+            "certificate_id": id, "certificate_key": k,
+            "nombre_doc": "OFICIO 1", "lugar_y_fecha": "Lima, 1 de enero",
+        });
+        let (s, v, _) = env
+            .call(Method::POST, route, &key, Some(signer), Some(body))
+            .await;
+        (s, v["code"].as_str().unwrap_or_default().to_string())
+    };
+    let refused = |code: &str| (403, code.to_string());
+    let signed = (200, String::new());
+    let (doc, juan) = ("/api/sign", "signer-juan");
+    // Nobody else gets to try keys, and a login to renew comes first.
+    assert_eq!(sign(doc, "signer-otro", Some("mala")).await, refused(""));
+    assert_eq!(
+        sign(doc, "signer-viejo", Some("mala")).await,
+        refused("reauth_required")
+    );
+    assert_eq!(
+        sign(doc, juan, None).await,
+        refused("certificate_key_required")
+    );
+    assert_eq!(sign(doc, juan, Some(KEY)).await, signed);
+    assert_eq!(sign("/api/sign-membrete", juan, Some(KEY)).await, signed);
+    for _ in 0..4 {
+        assert_eq!(
+            sign("/api/sign-membrete", juan, Some("mala")).await,
+            refused("certificate_key_invalid")
+        );
+    }
+    for k in ["mala", KEY] {
+        assert_eq!(
+            sign(doc, juan, Some(k)).await,
+            refused("certificate_key_locked")
+        );
+    }
+
+    let (_, v) = env
+        .admin(
+            Method::GET,
+            "/api/admin/audit?kind=event&success=false&limit=200",
+            None,
+        )
+        .await;
+    // Another user, the old login, four wrong keys and two while locked; not the request for the key.
+    assert_eq!(v["total"], json!(8), "{v}");
+    assert!(!v.to_string().contains("mala"), "{v}");
+}

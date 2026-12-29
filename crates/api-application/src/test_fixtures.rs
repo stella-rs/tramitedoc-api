@@ -88,6 +88,12 @@ impl Clock for Fake {
     }
 }
 
+impl TestCertificateIssuer for Fake {
+    fn issue(&self, _: &TestCertificateRequest) -> Result<Vec<u8>> {
+        unreachable!()
+    }
+}
+
 impl SecureRandom for Fake {
     fn fill(&self, buf: &mut [u8]) -> Result<()> {
         buf.fill(7);
@@ -98,6 +104,15 @@ impl SecureRandom for Fake {
 impl AdminAuthenticator for Fake {
     fn authenticate<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<Admin>> {
         unreachable!()
+    }
+}
+
+impl CertificateKeyHasher for Fake {
+    fn hash<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async move { Ok(format!("hash:{key}")) })
+    }
+    fn verify<'a>(&'a self, key: &'a str, hash: &'a str) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async move { Ok(hash == format!("hash:{key}")) })
     }
 }
 
@@ -153,19 +168,24 @@ pub(crate) fn server() -> ServerUseCases {
         sgd: Arc::new(MemorySgdStatus::default()),
         sgd_templates: Arc::new(MemorySgdTemplates::default()),
         stamps: Arc::new(MemoryDocTypeStamps::default()),
+        tenant_users: Arc::new(MemoryTenantUsers::default()),
+        type_tests: Arc::new(MemoryTypeTests::default()),
+        converter: Arc::new(DisabledConverter),
         admins: fake.clone(),
         signers: Arc::new(StaticSigners::default()),
         sessions: Arc::new(DisabledSessions),
         session_ttl_secs: 60,
         certificates: Arc::new(MemoryCertificates::default()),
         vault: fake.clone(),
+        key_hasher: fake.clone(),
         max_auth_age_secs: 3600,
         signing,
         validation,
         downloader: fake.clone(),
         pkcs12: fake.clone(),
         clock: fake.clone(),
-        random: fake,
+        random: fake.clone(),
+        test_ca: fake,
     }
 }
 
@@ -241,6 +261,7 @@ pub(crate) async fn cert(
             allowed_subjects: vec![],
             tenant_id: Some(tenant.id.clone()),
             is_test,
+            key_hash: None,
             sealed: pack(&format!("clave-{serial}"), serial.as_bytes()),
         })
         .await

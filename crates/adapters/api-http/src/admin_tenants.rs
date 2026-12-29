@@ -22,6 +22,7 @@ pub(crate) fn tenant_json(t: &Tenant) -> Value {
     json!({
         "id": t.id, "slug": t.slug, "name": t.name, "issuer": t.issuer,
         "audiences": t.audiences, "dni_claim": t.dni_claim, "is_active": t.is_active,
+        "logo_label": t.logo_label,
         "created_at": iso_micros(t.created_at), "updated_at": iso_micros(t.updated_at),
     })
 }
@@ -85,6 +86,8 @@ struct UpdateBody {
     dni_claim: Option<String>,
     #[serde(default, deserialize_with = "lax_opt_bool")]
     is_active: Option<bool>,
+    #[serde(default, deserialize_with = "lax_opt_bool")]
+    logo_label: Option<bool>,
 }
 
 impl Body for UpdateBody {
@@ -105,6 +108,7 @@ pub(crate) async fn update(
         audiences: b.audiences,
         dni_claim: b.dni_claim,
         is_active: b.is_active,
+        logo_label: b.logo_label,
     };
     let t = api
         .server

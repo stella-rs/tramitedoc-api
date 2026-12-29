@@ -1,12 +1,12 @@
 //! `tenant_logos` and `tenant_samples`: [`TenantLogoRepository`] and [`TenantSampleRepository`] for [`Postgres`].
 
 use api_domain::{
-    BoxFuture, DOC_TYPE_TAKEN, DomainError, NewTenantLogo, NewTenantSample, Result, StoredSample,
-    StoredTenantLogo, TenantLogo, TenantLogoRepository, TenantSample, TenantSampleRepository,
-    TenantSampleUpdate,
+    BoxFuture, DOC_TYPE_TAKEN, DomainError, LOGO_KINDS, NewTenantLogo, NewTenantSample, Result,
+    StoredSample, StoredTenantLogo, TenantLogo, TenantLogoRepository, TenantSample,
+    TenantSampleRepository, TenantSampleUpdate, logo_kind_order,
 };
-use sqlx::Row;
 use sqlx::postgres::PgRow;
+use sqlx::{PgExecutor, Row};
 
 use crate::{Postgres, db, micros};
 
@@ -130,6 +130,48 @@ impl TenantLogoRepository for Postgres {
         })
     }
 
+    fn upsert_all(&self, l: NewTenantLogo) -> BoxFuture<'_, Result<Vec<TenantLogo>>> {
+        Box::pin(async move {
+            let sql = format!(
+                "INSERT INTO tenant_logos (tenant_id, kind, png, sha256, width, height, size_bytes) \
+                 SELECT $1::uuid, k, $3, $4, $5, $6, $7 FROM unnest($2::text[]) AS k \
+                 ON CONFLICT (tenant_id, kind) DO UPDATE SET png = EXCLUDED.png, \
+                   sha256 = EXCLUDED.sha256, width = EXCLUDED.width, height = EXCLUDED.height, \
+                   size_bytes = EXCLUDED.size_bytes, updated_at = NOW() \
+                 RETURNING {LOGO_COLUMNS}"
+            );
+            let rows = sqlx::query(&sql)
+                .bind(&l.tenant_id)
+                .bind(LOGO_KINDS.map(String::from).to_vec())
+                .bind(&l.png)
+                .bind(&l.sha256)
+                .bind(l.width)
+                .bind(l.height)
+                .bind(l.png.len() as i32)
+                .fetch_all(self.pool())
+                .await
+                .map_err(write_error)?;
+            let mut out = rows
+                .iter()
+                .map(logo_row)
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(db)?;
+            out.sort_by_key(|l| logo_kind_order(&l.kind));
+            Ok(out)
+        })
+    }
+
+    fn delete_all<'a>(&'a self, tenant_id: &'a str) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async move {
+            let r = sqlx::query("DELETE FROM tenant_logos WHERE tenant_id = $1::uuid")
+                .bind(tenant_id)
+                .execute(self.pool())
+                .await
+                .map_err(db)?;
+            Ok(r.rows_affected() > 0)
+        })
+    }
+
     fn delete<'a>(&'a self, tenant_id: &'a str, kind: &'a str) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move {
             let r =
@@ -142,6 +184,30 @@ impl TenantLogoRepository for Postgres {
             Ok(r.rows_affected() > 0)
         })
     }
+}
+
+async fn insert_sample(executor: impl PgExecutor<'_>, s: &NewTenantSample) -> Result<TenantSample> {
+    let sql = format!(
+        "INSERT INTO tenant_samples \
+                   (tenant_id, name, description, filename, pdf, pages, size_bytes, sha256, profile_id, stamp_style, doc_type_code) \
+                 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11) RETURNING {SAMPLE_COLUMNS}"
+    );
+    let r = sqlx::query(&sql)
+        .bind(&s.tenant_id)
+        .bind(&s.name)
+        .bind(&s.description)
+        .bind(&s.filename)
+        .bind(&s.pdf)
+        .bind(s.pages)
+        .bind(s.pdf.len() as i32)
+        .bind(&s.sha256)
+        .bind(s.profile_id.as_deref())
+        .bind(s.stamp_style.as_deref())
+        .bind(s.doc_type_code.as_deref())
+        .fetch_one(executor)
+        .await
+        .map_err(write_error)?;
+    sample_row(&r).map_err(db)
 }
 
 impl TenantSampleRepository for Postgres {
@@ -185,28 +251,23 @@ impl TenantSampleRepository for Postgres {
     }
 
     fn insert(&self, s: NewTenantSample) -> BoxFuture<'_, Result<TenantSample>> {
+        Box::pin(async move { insert_sample(self.pool(), &s).await })
+    }
+
+    fn replace_for_type(&self, s: NewTenantSample) -> BoxFuture<'_, Result<TenantSample>> {
         Box::pin(async move {
-            let sql = format!(
-                "INSERT INTO tenant_samples \
-                   (tenant_id, name, description, filename, pdf, pages, size_bytes, sha256, profile_id, stamp_style, doc_type_code) \
-                 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11) RETURNING {SAMPLE_COLUMNS}"
-            );
-            let r = sqlx::query(&sql)
-                .bind(&s.tenant_id)
-                .bind(&s.name)
-                .bind(&s.description)
-                .bind(&s.filename)
-                .bind(&s.pdf)
-                .bind(s.pages)
-                .bind(s.pdf.len() as i32)
-                .bind(&s.sha256)
-                .bind(s.profile_id.as_deref())
-                .bind(s.stamp_style.as_deref())
-                .bind(s.doc_type_code.as_deref())
-                .fetch_one(self.pool())
-                .await
-                .map_err(write_error)?;
-            sample_row(&r).map_err(db)
+            let mut tx = self.pool().begin().await.map_err(db)?;
+            sqlx::query(
+                "DELETE FROM tenant_samples WHERE tenant_id = $1::uuid AND doc_type_code = $2",
+            )
+            .bind(&s.tenant_id)
+            .bind(s.doc_type_code.as_deref())
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+            let sample = insert_sample(&mut *tx, &s).await?;
+            tx.commit().await.map_err(db)?;
+            Ok(sample)
         })
     }
 

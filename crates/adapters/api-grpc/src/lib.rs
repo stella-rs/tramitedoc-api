@@ -6,6 +6,7 @@ mod documents;
 
 use api_application::ServerUseCases;
 use api_domain::ApiKey as DomainKey;
+use api_domain::{AuditActor, AuditEvent, AuditTarget, DomainError, NewAuditEvent, SignerIdentity};
 use td_proto::v1::admin_service_server::AdminServiceServer;
 use td_proto::v1::document_service_server::DocumentServiceServer;
 use td_proto::v1::signing_service_server::SigningServiceServer;
@@ -49,12 +50,50 @@ impl ApiServices {
             .map_err(to_status)
     }
 
-    async fn admin(&self, meta: &MetadataMap) -> Result<(), Status> {
+    /// The verified administrator, as the audit writes them down.
+    async fn admin(&self, meta: &MetadataMap) -> Result<SignerIdentity, Status> {
+        let token = bearer(meta)?;
+        let who = self.server.admin(token).await.map_err(to_status)?;
+        let who = self.server.admins.describe(token, who).await;
+        Ok(SignerIdentity {
+            subject: who.subject,
+            name: who.name,
+            email: who.email,
+            ..Default::default()
+        })
+    }
+
+    /// Records a change to an API key, like the REST routes do.
+    async fn audit_key<T>(
+        &self,
+        action: &str,
+        who: SignerIdentity,
+        (id, name): (&str, &str),
+        detail: Option<&str>,
+        result: &Result<T, DomainError>,
+    ) {
+        let current = self.server.get_key(id).await.ok().map(|(k, _)| k);
+        let name = current.as_ref().map_or(name, |k| k.name.as_str());
         self.server
-            .admin(bearer(meta)?)
-            .await
-            .map(|_| ())
-            .map_err(to_status)
+            .audit_event(NewAuditEvent {
+                action: action.into(),
+                event: AuditEvent {
+                    actor: Some(AuditActor::Admin),
+                    target: Some(AuditTarget {
+                        kind: "key".into(),
+                        id: Some(id.to_string()).filter(|i| !i.is_empty()),
+                        name: Some(name.to_string()).filter(|n| !n.is_empty()),
+                    }),
+                    detail: detail.map(String::from),
+                    fields: None,
+                },
+                who: Some(who),
+                tenant_id: current.as_ref().and_then(|k| k.tenant_id.clone()),
+                success: result.is_ok(),
+                error: result.as_ref().err().map(ToString::to_string),
+                ..Default::default()
+            })
+            .await;
     }
 
     async fn api_key(&self, key: DomainKey) -> Result<ApiKey, Status> {

@@ -1,7 +1,9 @@
 //! Entity assets over REST: entity logos (inherited by its systems), sample PDFs, test certificates and test-sign with them.
 
+mod audit;
 #[path = "../common.rs"]
 mod common;
+mod generated;
 mod logos;
 mod samples;
 

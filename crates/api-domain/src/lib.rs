@@ -3,6 +3,8 @@
 pub use td_domain::ports::BoxFuture;
 pub use td_domain::{DomainError, Result};
 
+mod audit;
+mod certificate_keys;
 mod certificates;
 mod doc_type_stamps;
 mod logos;
@@ -12,8 +14,19 @@ mod sgd;
 mod sgd_templates;
 mod signer;
 mod tenant_assets;
+mod tenant_users;
 mod tenants;
+mod test_certificates;
+mod type_tests;
 
+pub use audit::{
+    AuditAction, AuditActor, AuditDetails, AuditEntry, AuditEvent, AuditFilter, AuditKind,
+    AuditLog, AuditTarget, NewAuditEntry, NewAuditEvent,
+};
+pub use certificate_keys::{
+    CertificateKeyHasher, CertificateKeyState, KEY_LOCK_MINUTES, KeyRefusal, MAX_CERTIFICATE_KEY,
+    MAX_KEY_FAILURES, MIN_CERTIFICATE_KEY,
+};
 pub use certificates::{
     NewServerCertificate, SecretBox, ServerCertificate, ServerCertificateRepository,
     ServerCertificateUpdate,
@@ -39,7 +52,9 @@ pub use tenant_assets::{
     DOC_TYPE_TAKEN, NewTenantLogo, NewTenantSample, StoredSample, StoredTenantLogo, TenantLogo,
     TenantLogoRepository, TenantSample, TenantSampleRepository, TenantSampleUpdate,
 };
+pub use tenant_users::{NewTenantUser, TenantUser, TenantUserRepository};
 pub use tenants::{NewTenant, SignerIssuer, Tenant, TenantRepository, TenantUpdate};
+pub use test_certificates::{TEST_CA_NAME, TestCertificateIssuer, TestCertificateRequest};
 
 /// Microseconds since the epoch (UTC).
 pub type Micros = i64;
@@ -111,68 +126,6 @@ pub struct AllowedDomain {
     pub created_at: Micros,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AuditAction {
-    SignDocument,
-    SignMembreteDocument,
-    /// DNIe signature through a sign session (agent on the user's PC).
-    SignSession,
-    /// A system reports a PDF its users signed with the agent (user declared by the system).
-    AgentReceipt,
-}
-
-impl AuditAction {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::SignDocument => "sign_document",
-            Self::SignMembreteDocument => "sign_membrete_document",
-            Self::SignSession => "sign_session",
-            Self::AgentReceipt => "agent_receipt",
-        }
-    }
-}
-
-/// Record of a signature (successful or not).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NewAuditEntry {
-    pub api_key_id: Option<String>,
-    pub action: AuditAction,
-    /// PFX domain, not the full URL.
-    pub pfx_domain: Option<String>,
-    /// Hex SHA-256 of the signed PDF.
-    pub pdf_hash: Option<String>,
-    pub pages_stamped: i32,
-    pub success: bool,
-    pub error: Option<String>,
-    pub details: AuditDetails,
-}
-
-/// 2.x audit fields: who signed, with which certificate and from where; all optional for 1.x rows.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct AuditDetails {
-    pub signer: Option<SignerIdentity>,
-    pub cert_subject: Option<String>,
-    pub cert_serial: Option<String>,
-    pub client_ip: Option<String>,
-    pub session_id: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AuditEntry {
-    pub id: i64,
-    pub api_key_id: Option<String>,
-    /// Current key name (`None` if it was deleted).
-    pub key_name: Option<String>,
-    pub action: String,
-    pub pfx_domain: Option<String>,
-    pub pdf_hash: Option<String>,
-    pub pages_stamped: Option<i32>,
-    pub success: bool,
-    pub error: Option<String>,
-    pub details: AuditDetails,
-    pub time: Micros,
-}
-
 /// API keys and their allowed domains (implemented by `api-postgres`).
 pub trait ApiKeyRepository: Send + Sync {
     fn insert(&self, key: NewApiKey) -> BoxFuture<'_, Result<ApiKey>>;
@@ -196,20 +149,21 @@ pub trait ApiKeyRepository: Send + Sync {
     -> BoxFuture<'a, Result<bool>>;
 }
 
-/// Server signature log.
-pub trait AuditLog: Send + Sync {
-    fn record(&self, entry: NewAuditEntry) -> BoxFuture<'_, Result<()>>;
-    /// Most recent first.
-    fn list(&self, limit: i64, offset: i64) -> BoxFuture<'_, Result<Vec<AuditEntry>>>;
-}
-
 /// Who administers (JWT subject).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Admin {
     pub subject: String,
+    /// Empty when the token doesn't carry it (see [`AdminAuthenticator::describe`]).
+    pub name: String,
+    pub email: String,
 }
 
 /// Verifies an admin Zitadel JWT: Unauthenticated, Forbidden (no role) or Internal (no config).
 pub trait AdminAuthenticator: Send + Sync {
     fn authenticate<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<Admin>>;
+    /// Fills in the name and email for the audit; never fails, at worst they stay empty.
+    fn describe<'a>(&'a self, _token: &'a str, admin: Admin) -> BoxFuture<'a, Admin> {
+        Box::pin(async move { admin })
+    }
 }
+pub use type_tests::{DocTypeGuide, PdfConverter, TypeTestRepository};

@@ -1,5 +1,7 @@
 //! Zitadel JWTs (1.x `auth.py`): per-issuer OIDC/JWKS cache; admins need `admin`, signers their entity's audience.
 
+mod people;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -53,6 +55,8 @@ pub struct ZitadelVerifier {
     client: reqwest::Client,
     /// One discovery + JWKS cache per issuer (central Zitadel and each entity's), locked separately.
     caches: Mutex<HashMap<String, Arc<Mutex<Cache>>>>,
+    /// Name and email of each administrator, by `sub` (see [`Self::userinfo`]).
+    people: Mutex<HashMap<String, (Admin, Instant)>>,
 }
 
 /// Same texts as PyJWT, which 1.x returned in `detail`.
@@ -96,6 +100,7 @@ impl ZitadelVerifier {
             cfg,
             client,
             caches: Mutex::default(),
+            people: Mutex::default(),
         })
     }
 
@@ -227,6 +232,8 @@ impl ZitadelVerifier {
         }
         Ok(Admin {
             subject: claims["sub"].as_str().unwrap_or_default().to_string(),
+            name: claims["name"].as_str().unwrap_or_default().to_string(),
+            email: claims["email"].as_str().unwrap_or_default().to_string(),
         })
     }
     async fn verify_signer(
@@ -306,5 +313,9 @@ impl SignerAuthenticator for ZitadelVerifier {
 impl AdminAuthenticator for ZitadelVerifier {
     fn authenticate<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<Admin>> {
         Box::pin(self.verify(token))
+    }
+
+    fn describe<'a>(&'a self, token: &'a str, admin: Admin) -> BoxFuture<'a, Admin> {
+        Box::pin(self.userinfo(token, admin))
     }
 }

@@ -6,6 +6,7 @@ use super::test_fixtures::{A4, forbidden, invalid, key, profile, sample, server,
 use super::*;
 
 mod samples;
+mod testing;
 
 pub(crate) const DOCX: &[u8] = include_bytes!("../../../test/docx/minimal.docx");
 const NOT_WORD: &[u8] = include_bytes!("../../../test/docx/not-word.zip");

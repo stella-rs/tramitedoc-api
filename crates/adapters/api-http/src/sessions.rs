@@ -63,14 +63,14 @@ fn options_json(o: &SessionOptions) -> Value {
     if let Some(png) = &o.logo_png {
         v["logo_png_base64"] = json!(STANDARD.encode(png));
     }
+    if o.logo_label {
+        v["logo_label"] = json!(true);
+    }
     v
 }
 
 async fn key(api: &Api, token: &str) -> ApiResult<api_domain::ApiKey> {
-    api.server
-        .authenticate(token)
-        .await
-        .map_err(|e| map(e, Mapping::Signing))
+    crate::sgd::system(api, token).await
 }
 
 /// The agent's credential: `Authorization: Bearer tds_…`.
@@ -175,6 +175,7 @@ pub(crate) async fn create(
         logo_url: o.logo_url,
         stamp_style: o.stamp_style,
         logo_png: None,
+        logo_label: false,
         membrete: kind == SignKind::Membrete,
         lugar_y_fecha: o.lugar_y_fecha,
         nombre_doc: o.nombre_doc,
@@ -283,6 +284,7 @@ pub(crate) async fn complete(
     let ctx = api_application::SignContext {
         signer: None,
         client_ip: caller.client_ip,
+        ..Default::default()
     };
     let s = api
         .server

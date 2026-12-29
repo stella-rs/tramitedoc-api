@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::admin::admin;
 use crate::admin_profiles::uuid_at;
 use crate::admin_samples::decode_base64;
-use crate::error::{Mapping, map};
+use crate::error::{Mapping, map, map_test_sign};
 use crate::extract::*;
 use crate::test_templates::{TEST_PFX, TEST_PFX_PASSWORD};
 use crate::{ApiError, ApiResult, St};
@@ -39,6 +39,9 @@ pub(crate) struct TestSignPdfBody {
     /// An active test certificate of `tenant`.
     #[serde(default)]
     certificate_id: Option<String>,
+    /// Key of that certificate, if it has one.
+    #[serde(default)]
+    certificate_key: Option<String>,
     /// One-off PNG for this signature only.
     #[serde(default)]
     logo_png_base64: Option<String>,
@@ -90,6 +93,7 @@ pub(crate) async fn test_sign_pdf(
         filename: b.filename,
         tenant: b.tenant,
         certificate_id,
+        certificate_key: b.certificate_key,
         logo_png,
         profile_id,
         stamp_style: b.stamp_style,
@@ -108,7 +112,7 @@ pub(crate) async fn test_sign_pdf(
         .server
         .console_test_sign(req, (TEST_PFX, TEST_PFX_PASSWORD))
         .await
-        .map_err(err)?;
+        .map_err(map_test_sign)?;
     Ok(Json(run_json(out, started.elapsed().as_millis() as u64)))
 }
 

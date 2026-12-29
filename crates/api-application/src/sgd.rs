@@ -83,6 +83,7 @@ pub struct SgdCertificate {
     pub pfx: Vec<u8>,
     pub password: String,
     pub allowed_subjects: Vec<String>,
+    pub key: Option<String>,
 }
 
 fn cert_not_found() -> DomainError {
@@ -229,6 +230,7 @@ impl ServerUseCases {
                 allowed_subjects: req.allowed_subjects,
                 tenant: Some(tenant.id.clone()),
                 is_test: false,
+                key: req.key,
             })
             .await?;
         info!(
@@ -248,7 +250,7 @@ impl ServerUseCases {
         Ok(cert)
     }
 
-    /// Only name, `is_active` and `allowed_subjects`: the entity and kind stay as they are.
+    /// Only name, `is_active`, `allowed_subjects` and the key: the entity and kind stay as they are.
     pub async fn sgd_update_certificate(
         &self,
         key: &ApiKey,

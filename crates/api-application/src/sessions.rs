@@ -85,13 +85,15 @@ impl ServerUseCases {
             } else {
                 td_application::SignKind::Document
             };
-            let probe = td_application::SignOptions {
+            let mut probe = td_application::SignOptions {
                 stamp_style: options.stamp_style.clone(),
                 visto_bueno: options.visto_bueno,
                 logo_url: options.logo_url.clone(),
                 ..Default::default()
             };
-            options.logo_png = self.resolve_logo(key, kind, &probe).await;
+            self.apply_logo(key, kind, &mut probe).await;
+            options.logo_png = probe.logo_content;
+            options.logo_label = probe.logo_label;
         }
 
         let mut id = [0u8; 16];

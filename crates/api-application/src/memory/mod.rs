@@ -8,6 +8,7 @@ use api_domain::*;
 use td_domain::Result;
 use td_domain::ports::BoxFuture;
 
+mod audit;
 mod certificates;
 mod doc_type_stamps;
 mod logos;
@@ -15,8 +16,11 @@ mod sessions;
 mod sgd;
 mod sgd_templates;
 mod tenant_assets;
+mod tenant_users;
 mod tenants;
+mod type_tests;
 
+pub use audit::MemoryAudit;
 pub use certificates::MemoryCertificates;
 pub use doc_type_stamps::MemoryDocTypeStamps;
 pub use logos::MemoryLogos;
@@ -24,7 +28,9 @@ pub use sessions::{DisabledSessions, MemorySessions, StaticSigners};
 pub use sgd::MemorySgdStatus;
 pub use sgd_templates::MemorySgdTemplates;
 pub use tenant_assets::{MemorySamples, MemoryTenantLogos};
+pub use tenant_users::MemoryTenantUsers;
 pub use tenants::MemoryTenants;
+pub use type_tests::{DisabledConverter, MemoryTypeTests, StaticConverter};
 
 pub(crate) fn now() -> Micros {
     SystemTime::now()
@@ -194,60 +200,6 @@ impl ApiKeyRepository for MemoryKeys {
         ready(Ok(d.iter().any(|(k, x, _)| {
             (k.is_none() || k.as_deref() == Some(id)) && x == domain
         })))
-    }
-}
-
-#[derive(Default)]
-pub struct MemoryAudit {
-    entries: Mutex<Vec<NewAuditEntry>>,
-    /// Resolves `key_name` like the PostgreSQL `LEFT JOIN`.
-    pub keys: Option<std::sync::Arc<MemoryKeys>>,
-}
-
-impl MemoryAudit {
-    pub fn new(keys: std::sync::Arc<MemoryKeys>) -> Self {
-        Self {
-            entries: Mutex::default(),
-            keys: Some(keys),
-        }
-    }
-}
-
-impl AuditLog for MemoryAudit {
-    fn record(&self, entry: NewAuditEntry) -> BoxFuture<'_, Result<()>> {
-        self.entries.lock().unwrap().push(entry);
-        ready(Ok(()))
-    }
-    fn list(&self, limit: i64, offset: i64) -> BoxFuture<'_, Result<Vec<AuditEntry>>> {
-        let entries = self.entries.lock().unwrap();
-        let name = |id: &Option<String>| {
-            let keys = self.keys.as_ref()?;
-            let rows = keys.rows.lock().unwrap();
-            rows.iter()
-                .find(|r| Some(&r.key.id) == id.as_ref())
-                .map(|r| r.key.name.clone())
-        };
-        let out = entries
-            .iter()
-            .enumerate()
-            .rev()
-            .skip(offset as usize)
-            .take(limit as usize)
-            .map(|(i, e)| AuditEntry {
-                id: i as i64 + 1,
-                api_key_id: e.api_key_id.clone(),
-                key_name: name(&e.api_key_id),
-                action: e.action.as_str().into(),
-                pfx_domain: e.pfx_domain.clone(),
-                pdf_hash: e.pdf_hash.clone(),
-                pages_stamped: Some(e.pages_stamped),
-                success: e.success,
-                error: e.error.clone(),
-                details: e.details.clone(),
-                time: now(),
-            })
-            .collect();
-        ready(Ok(out))
     }
 }
 

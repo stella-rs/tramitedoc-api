@@ -45,6 +45,7 @@ pub fn cors(origins: &[String]) -> Option<CorsLayer> {
             .allow_methods([
                 Method::GET,
                 Method::POST,
+                Method::PUT,
                 Method::PATCH,
                 Method::DELETE,
                 Method::OPTIONS,

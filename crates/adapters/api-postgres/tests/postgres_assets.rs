@@ -60,6 +60,30 @@ async fn postgres_tenant_assets() {
     .await
     .unwrap();
 
+    // One logo for every kind, over an older one; the label option.
+    TenantLogoRepository::upsert(&pg, logo(&t.id, "recibido", b"viejo"))
+        .await
+        .unwrap();
+    let all = pg.upsert_all(logo(&t.id, "", b"uno")).await.unwrap();
+    assert_eq!(
+        all.iter().map(|l| l.kind.as_str()).collect::<Vec<_>>(),
+        LOGO_KINDS
+    );
+    let (_, png) = TenantLogoRepository::get(&pg, &t.id, "recibido")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(png, b"uno");
+    assert!(pg.delete_all(&t.id).await.unwrap());
+    assert!(!pg.delete_all(&t.id).await.unwrap());
+    assert!(!t.logo_label);
+    let update = TenantUpdate {
+        logo_label: Some(true),
+        ..Default::default()
+    };
+    let labelled = TenantRepository::update(&pg, &t.id, &update).await.unwrap();
+    assert!(labelled.unwrap().logo_label);
+
     // Logos: upsert replaces, kind order, bytes, delete, unknown entity, CHECK of kind.
     TenantLogoRepository::upsert(&pg, logo(&t.id, "membrete", b"m"))
         .await
@@ -230,6 +254,7 @@ async fn postgres_tenant_assets() {
             allowed_subjects: vec![],
             tenant_id: Some(t.id.clone()),
             is_test: true,
+            key_hash: None,
             sealed: vec![1],
         },
     )

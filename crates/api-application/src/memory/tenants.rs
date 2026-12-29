@@ -35,6 +35,7 @@ impl TenantRepository for MemoryTenants {
             audiences: new.audiences,
             dni_claim: new.dni_claim,
             is_active: true,
+            logo_label: false,
             created_at: now(),
             updated_at: now(),
         };
@@ -78,6 +79,9 @@ impl TenantRepository for MemoryTenants {
             }
             if let Some(v) = u.is_active {
                 t.is_active = v;
+            }
+            if let Some(v) = u.logo_label {
+                t.logo_label = v;
             }
             t.updated_at = now();
             t.clone()

@@ -41,6 +41,12 @@ signer_audiences = []
 # User metadata key (Zitadel sends it base64 in urn:zitadel:iam:user:metadata) or plain claim with the DNI.
 dni_claim = "dni"
 
+[converter]
+# Gotenberg (docker/converter) that turns the DOCX templates into PDF for the test signatures; empty = disabled.
+# Env: APP__CONVERTER__URL
+url = ""
+timeout_secs = 30
+
 [signing]
 tsl_url = "http://iofe.indecopi.gob.pe/TSL/tsl-pe.xml"
 logo_url = ""

@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::admin::admin;
-use crate::certificates_admin::cert_json;
+use crate::certificates_admin::{certs_json, one_cert_json};
 use crate::context::Caller;
 use crate::error::{Mapping, map};
 use crate::extract::*;
@@ -26,10 +26,13 @@ fn err(e: api_domain::DomainError) -> ApiError {
 
 /// Same authentication as `/api/sign` (401 for a missing, revoked or expired key).
 pub(crate) async fn system(api: &Api, token: &str) -> ApiResult<ApiKey> {
-    api.server
+    let key = api
+        .server
         .authenticate(token)
         .await
-        .map_err(|e| map(e, Mapping::Signing))
+        .map_err(|e| map(e, Mapping::Signing))?;
+    crate::audit_trail::system(api, &key).await;
+    Ok(key)
 }
 
 /// Stored checks back as JSON (always an object).
@@ -113,7 +116,7 @@ pub(crate) async fn list_certificates(
     let key = system(&api, &token).await?;
     let certs = api.server.sgd_certificates(&key).await.map_err(err)?;
     Ok(Json(json!({
-        "certificates": certs.iter().map(cert_json).collect::<Vec<_>>(),
+        "certificates": certs_json(&api, &certs).await,
         "total": certs.len(),
     })))
 }
@@ -126,6 +129,9 @@ struct UploadBody {
     password: String,
     #[serde(default)]
     allowed_subjects: Vec<String>,
+    /// Key asked on every signature with it.
+    #[serde(default)]
+    certificate_key: Option<String>,
 }
 
 impl Body for UploadBody {
@@ -152,21 +158,25 @@ pub(crate) async fn upload_certificate(
                 pfx,
                 password: b.password,
                 allowed_subjects: b.allowed_subjects,
+                key: b.certificate_key,
             },
         )
         .await
         .map_err(err)?;
-    Ok((StatusCode::CREATED, Json(cert_json(&cert))).into_response())
+    Ok((StatusCode::CREATED, Json(one_cert_json(&api, cert).await)).into_response())
 }
 
 #[derive(Deserialize)]
-struct UpdateBody {
+pub(crate) struct UpdateBody {
     #[serde(default)]
-    name: Option<String>,
+    pub name: Option<String>,
     #[serde(default, deserialize_with = "lax_opt_bool")]
-    is_active: Option<bool>,
+    pub is_active: Option<bool>,
     #[serde(default)]
-    allowed_subjects: Option<Vec<String>>,
+    pub allowed_subjects: Option<Vec<String>>,
+    /// New key.
+    #[serde(default)]
+    pub certificate_key: Option<String>,
 }
 
 impl Body for UpdateBody {
@@ -182,10 +192,16 @@ pub(crate) async fn update_certificate(
 ) -> ApiResult<Json<Value>> {
     let key = system(&api, &token).await?;
     let b: UpdateBody = raw.parse()?;
+    let key_hash = api
+        .server
+        .hash_certificate_key(b.certificate_key.as_deref())
+        .await
+        .map_err(err)?;
     let update = ServerCertificateUpdate {
         name: b.name,
         allowed_subjects: b.allowed_subjects,
         is_active: b.is_active,
+        key_hash,
         ..Default::default()
     };
     let cert = api
@@ -193,7 +209,7 @@ pub(crate) async fn update_certificate(
         .sgd_update_certificate(&key, &id, update)
         .await
         .map_err(err)?;
-    Ok(Json(cert_json(&cert)))
+    Ok(Json(one_cert_json(&api, cert).await))
 }
 
 /// `DELETE /api/sgd/certificates/{id}`.

@@ -1,0 +1,22 @@
+[package]
+name = "api-testca"
+description = "Issues the console's test certificates (.pfx) under a throwaway, never trusted CA"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+api-domain.workspace = true
+p12-keystore.workspace = true
+rcgen.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+td-domain.workspace = true
+td-pkcs12.workspace = true
+td-x509.workspace = true
+
+[lints]
+workspace = true

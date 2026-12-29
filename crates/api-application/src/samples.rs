@@ -8,6 +8,7 @@ use tracing::{info, warn};
 use super::ServerUseCases;
 use super::keys::{hex, is_uuid};
 use super::profiles::{check_profile_id, check_stamp_style};
+use super::test_sign::LinkedGuide;
 
 /// Largest sample PDF accepted (bytes).
 pub const MAX_SAMPLE_BYTES: usize = 10 * 1024 * 1024;
@@ -73,7 +74,7 @@ pub(crate) fn clean_filename(raw: Option<&str>, name: &str) -> String {
 }
 
 /// `None`/empty clears it; otherwise one of the stamp styles.
-fn clean_style(raw: Option<&str>) -> Result<Option<String>> {
+pub(crate) fn clean_style(raw: Option<&str>) -> Result<Option<String>> {
     match raw.map(str::trim).filter(|s| !s.is_empty()) {
         Some(s) => check_stamp_style(s).map(Some),
         None => Ok(None),
@@ -102,7 +103,11 @@ impl ServerUseCases {
         Ok(id)
     }
 
-    async fn clean_profile(&self, tenant: &Tenant, raw: Option<&str>) -> Result<Option<String>> {
+    pub(crate) async fn clean_profile(
+        &self,
+        tenant: &Tenant,
+        raw: Option<&str>,
+    ) -> Result<Option<String>> {
         match raw.map(str::trim).filter(|s| !s.is_empty()) {
             Some(p) => self.tenant_profile(&tenant.id, p).await.map(Some),
             None => Ok(None),
@@ -211,18 +216,21 @@ impl ServerUseCases {
         Ok(())
     }
 
-    /// The sample's own profile, if it is still usable by its entity (a deleted or moved one is skipped).
-    pub(crate) async fn sample_profile(
+    /// A linked guide's profile, if it is still usable by its entity (a deleted or moved one is skipped).
+    pub(crate) async fn linked_profile(
         &self,
-        sample: &TenantSample,
+        guide: &LinkedGuide,
     ) -> Result<Option<api_domain::SigningProfile>> {
-        let Some(pid) = &sample.profile_id else {
+        let Some(pid) = &guide.profile_id else {
             return Ok(None);
         };
-        match self.tenant_profile(&sample.tenant_id, pid).await {
+        match self.tenant_profile(&guide.tenant_id, pid).await {
             Ok(id) => Ok(self.profiles.get(&id).await?),
             Err(DomainError::InvalidParams(e)) => {
-                warn!("Perfil {pid} de la plantilla {} omitido: {e}", sample.id);
+                warn!(
+                    "Perfil {pid} de la guía omitido (entidad {}): {e}",
+                    guide.tenant_id
+                );
                 Ok(None)
             }
             Err(e) => Err(e),

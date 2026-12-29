@@ -6,8 +6,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use api_application::ServerUseCases;
-use api_application::memory::DisabledSessions;
-use api_domain::{ApiKeyRepository, DomainError, SignSessionStore};
+use api_application::memory::{DisabledConverter, DisabledSessions};
+use api_domain::{ApiKeyRepository, DomainError, PdfConverter, SignSessionStore};
+use api_gotenberg::Gotenberg;
 use api_postgres::Postgres;
 use api_zitadel::{ZitadelConfig, ZitadelVerifier};
 use cli::{Command, USAGE};
@@ -35,6 +36,18 @@ async fn sessions(settings: &Settings) -> Result<Arc<dyn SignSessionStore>, Stri
         .await
         .map_err(|e| format!("No se pudo conectar a Redis: {e}"))?;
     Ok(Arc::new(redis))
+}
+
+/// Gotenberg for the test signatures of the templates; without `converter.url` they answer 503.
+fn converter(settings: &Settings) -> Result<Arc<dyn PdfConverter>, String> {
+    let c = &settings.converter;
+    if c.url.trim().is_empty() {
+        return Ok(Arc::new(DisabledConverter));
+    }
+    let timeout = std::time::Duration::from_secs(c.timeout_secs);
+    Ok(Arc::new(
+        Gotenberg::new(&c.url, timeout).map_err(|e| e.to_string())?,
+    ))
 }
 
 fn server_use_cases(
@@ -72,6 +85,9 @@ fn server_use_cases(
         sgd: db.clone(),
         sgd_templates: db.clone(),
         stamps: db.clone(),
+        tenant_users: db.clone(),
+        type_tests: db.clone(),
+        converter: converter(settings)?,
         profiles: db,
         admins: zitadel.clone(),
         signers: zitadel,
@@ -143,6 +159,11 @@ async fn serve(settings: &Settings, db: Postgres) -> Result<(), String> {
     if settings.certificates.master_key.is_empty() {
         tracing::warn!(
             "CERT_MASTER_KEY no configurado: los certificados en servidor quedan deshabilitados"
+        );
+    }
+    if settings.converter.url.trim().is_empty() {
+        tracing::warn!(
+            "converter.url (APP__CONVERTER__URL) no configurado: las plantillas no se pueden probar con firma"
         );
     }
     if settings.zitadel.project_id.is_empty() {

@@ -299,7 +299,7 @@ async fn cors_only_for_configured_origins() {
         .to_str()
         .unwrap()
         .to_string();
-    for m in ["GET", "POST", "PATCH", "DELETE", "OPTIONS"] {
+    for m in ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] {
         assert!(methods.contains(m), "{methods}");
     }
     let headers = h["access-control-allow-headers"]

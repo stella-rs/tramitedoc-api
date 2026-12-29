@@ -161,12 +161,20 @@ async fn postgres_repository() {
         .await
         .unwrap();
     }
-    let audit = AuditLog::list(&pg, 2, 0).await.unwrap();
+    let audit = AuditLog::list(&pg, &AuditFilter::default(), 2, 0)
+        .await
+        .unwrap();
     assert_eq!(audit.len(), 2);
     assert_eq!(audit[0].pages_stamped, Some(2));
     assert_eq!(audit[0].key_name.as_deref(), Some("SGD v2"));
     assert_eq!(audit[1].error.as_deref(), Some("falló"));
-    assert_eq!(AuditLog::list(&pg, 10, 2).await.unwrap().len(), 1);
+    assert_eq!(
+        AuditLog::list(&pg, &AuditFilter::default(), 10, 2)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
 
     // Revoke only once.
     assert!(pg.revoke(&k.id).await.unwrap());

@@ -7,8 +7,7 @@ use sqlx::postgres::PgRow;
 
 use super::{Postgres, db, micros};
 
-const COLUMNS: &str =
-    "id::text AS id, slug, name, issuer, audiences, dni_claim, is_active, created_at, updated_at";
+const COLUMNS: &str = "id::text AS id, slug, name, issuer, audiences, dni_claim, is_active, logo_label, created_at, updated_at";
 
 fn row(r: &PgRow) -> std::result::Result<Tenant, sqlx::Error> {
     Ok(Tenant {
@@ -19,6 +18,7 @@ fn row(r: &PgRow) -> std::result::Result<Tenant, sqlx::Error> {
         audiences: r.try_get("audiences")?,
         dni_claim: r.try_get("dni_claim")?,
         is_active: r.try_get("is_active")?,
+        logo_label: r.try_get("logo_label")?,
         created_at: micros(r.try_get("created_at")?),
         updated_at: micros(r.try_get("updated_at")?),
     })
@@ -104,6 +104,7 @@ impl TenantRepository for Postgres {
                    audiences = COALESCE($4, audiences), \
                    dni_claim = COALESCE($5, dni_claim), \
                    is_active = COALESCE($6, is_active), \
+                   logo_label = COALESCE($7, logo_label), \
                    updated_at = NOW() \
                  WHERE id = $1::uuid RETURNING {COLUMNS}"
             );
@@ -114,6 +115,7 @@ impl TenantRepository for Postgres {
                 .bind(u.audiences.as_ref())
                 .bind(u.dni_claim.as_deref())
                 .bind(u.is_active)
+                .bind(u.logo_label)
                 .fetch_optional(self.pool())
                 .await
                 .map_err(unique)?;

@@ -48,6 +48,10 @@ async fn issuer(jwks: Value) -> (String, Arc<AtomicUsize>) {
                     h.fetch_add(1, Ordering::SeqCst);
                     jwks.to_string()
                 }
+                "/oidc/v1/userinfo" => {
+                    h.fetch_add(100, Ordering::SeqCst);
+                    json!({"sub": "admin-1", "name": "Ana Ríos", "email": "ana@gra.pe"}).to_string()
+                }
                 _ => String::new(),
             };
             let status = if body.is_empty() {
@@ -287,4 +291,28 @@ async fn signer_tokens_per_entity_issuer() {
     };
     let r = signer(user(&iss_b, "sgd-b"), Some(open.clone())).await;
     assert!(matches!(r, Err(DomainError::Internal(_))), "{r:?}");
+}
+
+#[tokio::test]
+async fn the_audit_gets_the_administrators_name_once() {
+    let (iss, hits) = issuer(json!({"keys": [rsa_jwk(KID)]})).await;
+    let v = verifier(&iss, "", PROJECT);
+    let t = token(&iss, admin_role(), KID);
+    for _ in 0..2 {
+        let admin = v.authenticate(&t).await.unwrap();
+        assert!(admin.name.is_empty());
+        let admin = v.describe(&t, admin).await;
+        assert_eq!(
+            (admin.name.as_str(), admin.email.as_str()),
+            ("Ana Ríos", "ana@gra.pe")
+        );
+    }
+    assert_eq!(hits.load(Ordering::SeqCst), 101, "un JWKS y un userinfo");
+    // Someone else's data is never taken.
+    let other = api_domain::Admin {
+        subject: "admin-2".into(),
+        name: String::new(),
+        email: String::new(),
+    };
+    assert!(v.describe(&t, other).await.name.is_empty());
 }
