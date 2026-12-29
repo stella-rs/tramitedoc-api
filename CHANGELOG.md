@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Motor de firma de tramitedoc-agent 2.0.0-beta.6**: un PDF con un `ByteRange` malicioso se informa como firma no
+  válida (antes cortaba el pedido), firmar muchas páginas lee el PDF una sola vez, y hay topes para las descargas
+  (200 MB) y los logos (25 megapíxeles). La API REST y gRPC no cambia.
 - **El SGD gestiona los certificados de prueba**: `GET|POST /api/sgd/test-certificates` y `PATCH|DELETE …/{id}` con la
   API key; son los mismos de la consola y siguen sin firmar documentos reales. **Actualiza la API antes que el SGD.**
 - **El SGD gestiona el PDF de cada tipo y el logo**: `PUT|DELETE /api/sgd/templates/{code}/pdf` y `GET|PUT|DELETE /api/sgd/logos`
