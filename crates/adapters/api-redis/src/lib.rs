@@ -106,6 +106,8 @@ struct StoredOptions {
     stamp_style: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     logo_png_base64: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    logo_label: bool,
     /// Absent in sessions stored before letterhead sessions.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     membrete: bool,
@@ -156,6 +158,7 @@ fn to_json(s: &SignSession) -> Result<String> {
             logo_url: o.logo_url.clone(),
             stamp_style: o.stamp_style.clone(),
             logo_png_base64: o.logo_png.as_ref().map(|b| STANDARD.encode(b)),
+            logo_label: o.logo_label,
             membrete: o.membrete,
             lugar_y_fecha: o.lugar_y_fecha.clone(),
             nombre_doc: o.nombre_doc.clone(),
@@ -216,6 +219,7 @@ fn from_json(raw: &str) -> Result<SignSession> {
                 .map(|b| STANDARD.decode(b))
                 .transpose()
                 .map_err(|e| DomainError::internal(format!("sesión: logo ilegible: {e}")))?,
+            logo_label: o.logo_label,
             membrete: o.membrete,
             lugar_y_fecha: o.lugar_y_fecha,
             nombre_doc: o.nombre_doc,

@@ -135,6 +135,38 @@ pub(crate) async fn tenant_list(
     ))
 }
 
+/// The institution's logo: the same PNG for every stamp kind.
+pub(crate) async fn tenant_put_all(
+    State(api): St,
+    Path(tenant_ref): Path<String>,
+    Bearer(token): Bearer,
+    raw: RawJson,
+) -> ApiResult<Json<Value>> {
+    admin(&api, &token).await?;
+    let png = png_of(&raw)?;
+    let list = api
+        .server
+        .put_institution_logo(&tenant_ref, png)
+        .await
+        .map_err(logos)?;
+    Ok(Json(
+        json!({"logos": list.iter().map(tenant_logo_json).collect::<Vec<_>>()}),
+    ))
+}
+
+pub(crate) async fn tenant_delete_all(
+    State(api): St,
+    Path(tenant_ref): Path<String>,
+    Bearer(token): Bearer,
+) -> ApiResult<StatusCode> {
+    admin(&api, &token).await?;
+    api.server
+        .delete_institution_logo(&tenant_ref)
+        .await
+        .map_err(logos)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(crate) async fn tenant_get(
     State(api): St,
     Path((tenant_ref, kind)): Path<(String, String)>,

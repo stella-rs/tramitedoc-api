@@ -1,6 +1,6 @@
 //! Server-mode `AdminService`: API keys, allowed domains and audit log.
 
-use api_domain::ApiKeyUpdate;
+use api_domain::{ApiKeyUpdate, AuditFilter};
 use td_proto::v1::admin_service_server::AdminService;
 use td_proto::v1::*;
 use tonic::{Request, Response, Status};
@@ -19,12 +19,12 @@ impl AdminService for ApiServices {
         &self,
         req: Request<CreateApiKeyRequest>,
     ) -> Result<Response<CreateApiKeyResponse>, Status> {
-        self.admin(req.metadata()).await?;
+        let who = self.admin(req.metadata()).await?;
         let r = req.into_inner();
         if r.name.trim().is_empty() {
             return Err(Status::invalid_argument("name es requerido"));
         }
-        let (secret, key) = self
+        let created = self
             .server
             .create_key(
                 &r.name,
@@ -33,8 +33,11 @@ impl AdminService for ApiServices {
                 r.expires_at.as_ref().map(micros),
                 None,
             )
-            .await
-            .map_err(to_status)?;
+            .await;
+        let id = created.as_ref().map_or("", |(_, k)| k.id.as_str());
+        self.audit_key("key.create", who, (id, &r.name), None, &created)
+            .await;
+        let (secret, key) = created.map_err(to_status)?;
         Ok(Response::new(CreateApiKeyResponse {
             api_key: Some(to_proto(key, &[])),
             secret,
@@ -72,7 +75,7 @@ impl AdminService for ApiServices {
         &self,
         req: Request<UpdateApiKeyRequest>,
     ) -> Result<Response<UpdateApiKeyResponse>, Status> {
-        self.admin(req.metadata()).await?;
+        let who = self.admin(req.metadata()).await?;
         let r = req.into_inner();
         let update = ApiKeyUpdate {
             name: r.name,
@@ -85,11 +88,10 @@ impl AdminService for ApiServices {
                 r.expires_at.as_ref().map(|t| Some(micros(t)))
             },
         };
-        let key = self
-            .server
-            .update_key(&r.id, &update)
-            .await
-            .map_err(to_status)?;
+        let updated = self.server.update_key(&r.id, &update).await;
+        self.audit_key("key.update", who, (&r.id, ""), None, &updated)
+            .await;
+        let key = updated.map_err(to_status)?;
         Ok(Response::new(UpdateApiKeyResponse {
             api_key: Some(self.api_key(key).await?),
         }))
@@ -99,11 +101,12 @@ impl AdminService for ApiServices {
         &self,
         req: Request<RevokeApiKeyRequest>,
     ) -> Result<Response<RevokeApiKeyResponse>, Status> {
-        self.admin(req.metadata()).await?;
-        self.server
-            .revoke_key(&req.into_inner().id)
-            .await
-            .map_err(to_status)?;
+        let who = self.admin(req.metadata()).await?;
+        let id = req.into_inner().id;
+        let revoked = self.server.revoke_key(&id).await;
+        self.audit_key("key.revoke", who, (&id, ""), None, &revoked)
+            .await;
+        revoked.map_err(to_status)?;
         Ok(Response::new(RevokeApiKeyResponse {}))
     }
 
@@ -111,12 +114,18 @@ impl AdminService for ApiServices {
         &self,
         req: Request<AddAllowedDomainRequest>,
     ) -> Result<Response<AddAllowedDomainResponse>, Status> {
-        self.admin(req.metadata()).await?;
+        let who = self.admin(req.metadata()).await?;
         let r = req.into_inner();
-        self.server
-            .add_domain(&r.api_key_id, &r.domain)
-            .await
-            .map_err(to_status)?;
+        let done = self.server.add_domain(&r.api_key_id, &r.domain).await;
+        self.audit_key(
+            "key.domain_add",
+            who,
+            (&r.api_key_id, ""),
+            Some(&r.domain),
+            &done,
+        )
+        .await;
+        done.map_err(to_status)?;
         Ok(Response::new(AddAllowedDomainResponse {}))
     }
 
@@ -124,12 +133,18 @@ impl AdminService for ApiServices {
         &self,
         req: Request<RemoveAllowedDomainRequest>,
     ) -> Result<Response<RemoveAllowedDomainResponse>, Status> {
-        self.admin(req.metadata()).await?;
+        let who = self.admin(req.metadata()).await?;
         let r = req.into_inner();
-        self.server
-            .remove_domain(&r.api_key_id, &r.domain)
-            .await
-            .map_err(to_status)?;
+        let done = self.server.remove_domain(&r.api_key_id, &r.domain).await;
+        self.audit_key(
+            "key.domain_remove",
+            who,
+            (&r.api_key_id, ""),
+            Some(&r.domain),
+            &done,
+        )
+        .await;
+        done.map_err(to_status)?;
         Ok(Response::new(RemoveAllowedDomainResponse {}))
     }
 
@@ -153,7 +168,7 @@ impl AdminService for ApiServices {
         };
         let entries = self
             .server
-            .audit_entries(i64::from(size), offset)
+            .audit_entries(&AuditFilter::default(), i64::from(size), offset)
             .await
             .map_err(to_status)?;
         let next = if entries.len() == size as usize {

@@ -1,7 +1,7 @@
-//! Errors in FastAPI format: `{"detail": ...}` (plus `code` for a step-up).
+//! Errors in FastAPI format: `{"detail": ...}` (plus `code` for a step-up or a certificate's key).
 
 use api_application::SignError;
-use api_domain::{DomainError, StepUpRequired};
+use api_domain::{DomainError, KeyRefusal, StepUpRequired};
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -15,6 +15,8 @@ pub enum Challenge {
     Bearer,
     /// RFC 9470 `insufficient_user_authentication`; also adds `code` to the body.
     StepUp(StepUpRequired),
+    /// No challenge, only a `code`: the certificate's key is missing, wrong or locked.
+    CertificateKey(KeyRefusal),
 }
 
 #[derive(Debug)]
@@ -56,6 +58,13 @@ impl ApiError {
             challenge: Challenge::StepUp(s),
             ..Self::new(StatusCode::FORBIDDEN, s.reason.message())
         }
+    }
+}
+
+fn certificate_key(refusal: KeyRefusal) -> ApiError {
+    ApiError {
+        challenge: Challenge::CertificateKey(refusal),
+        ..ApiError::new(StatusCode::FORBIDDEN, refusal.to_string())
     }
 }
 
@@ -105,6 +114,9 @@ impl IntoResponse for ApiError {
                 json!({ "detail": self.detail }),
                 Some(HeaderValue::from_static("Bearer")),
             ),
+            Challenge::CertificateKey(k) => {
+                (json!({ "detail": self.detail, "code": k.code() }), None)
+            }
             Challenge::StepUp(s) => (
                 json!({ "detail": self.detail, "code": s.reason.code() }),
                 HeaderValue::from_str(&step_up_header(s)).ok(),
@@ -164,7 +176,21 @@ pub fn map(e: DomainError, mapping: Mapping) -> ApiError {
 pub fn map_sign(e: SignError) -> ApiError {
     match e {
         SignError::StepUp(s) => ApiError::step_up(s),
+        SignError::Key(k) => certificate_key(k),
         SignError::Domain(e) => map(e, Mapping::Signing),
+    }
+}
+
+/// Test signatures: like [`Mapping::Admin`]. Asking for the key is not an attempt, so it isn't audited.
+pub fn map_test_sign(e: SignError) -> ApiError {
+    match e {
+        SignError::Key(k) => {
+            if k == KeyRefusal::Required {
+                crate::audit_trail::recorded();
+            }
+            certificate_key(k)
+        }
+        e => map(e.into(), Mapping::Admin),
     }
 }
 

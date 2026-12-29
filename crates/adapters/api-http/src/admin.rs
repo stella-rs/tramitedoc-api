@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use api_domain::{AllowedDomain, ApiKey, ApiKeyUpdate, AuditEntry};
+use api_domain::{AllowedDomain, ApiKey, ApiKeyUpdate};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -16,11 +16,13 @@ use crate::format::{iso_micros, parse_iso};
 use crate::{Api, ApiError, ApiResult, St};
 
 pub(crate) async fn admin(api: &Api, token: &str) -> ApiResult<()> {
-    api.server
+    let who = api
+        .server
         .admin(token)
         .await
-        .map(|_| ())
-        .map_err(|e| map(e, Mapping::Admin))
+        .map_err(|e| map(e, Mapping::Admin))?;
+    crate::audit_trail::admin(api, token, who).await;
+    Ok(())
 }
 
 /// 1.x shape; `require_signer` and `tenant_id` (2.x) appear only when set, so 1.x clients see the same JSON.
@@ -51,32 +53,6 @@ pub(crate) fn key_ref(raw: &str) -> ApiResult<String> {
 
 fn domain_json(d: &AllowedDomain) -> Value {
     json!({"domain": d.domain, "created_at": iso_micros(d.created_at)})
-}
-
-/// 1.x shape plus the 2.x signer/certificate fields, only when recorded.
-fn audit_json(e: &AuditEntry) -> Value {
-    let mut v = json!({
-        "id": e.id.to_string(), "api_key_id": e.api_key_id, "key_name": e.key_name,
-        "action": e.action, "pfx_domain": e.pfx_domain, "pdf_hash": e.pdf_hash,
-        "pages_stamped": e.pages_stamped, "success": e.success, "error": e.error,
-        "ts": iso_micros(e.time),
-    });
-    let d = &e.details;
-    if let Some(u) = &d.signer {
-        v["signer"] =
-            json!({"sub": u.subject, "name": u.name, "email": u.email, "dni": u.dni, "mfa": u.mfa});
-    }
-    for (k, val) in [
-        ("cert_subject", &d.cert_subject),
-        ("cert_serial", &d.cert_serial),
-        ("client_ip", &d.client_ip),
-        ("session_id", &d.session_id),
-    ] {
-        if let Some(x) = val {
-            v[k] = json!(x);
-        }
-    }
-    v
 }
 
 fn expires(raw: Option<&str>) -> ApiResult<Option<i64>> {
@@ -308,24 +284,4 @@ pub(crate) async fn remove_domain(
         .await
         .map_err(|e| map(e, Mapping::Admin))?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-pub(crate) async fn audit(
-    State(api): St,
-    Query(query): Query<HashMap<String, String>>,
-    Bearer(token): Bearer,
-) -> ApiResult<Json<Value>> {
-    admin(&api, &token).await?;
-    let limit = query_int(&query, "limit", 50)?;
-    let offset = query_int(&query, "offset", 0)?;
-    let entries = api
-        .server
-        .audit_entries(limit, offset)
-        .await
-        .map_err(|e| map(e, Mapping::Admin))?;
-    Ok(Json(json!({
-        "audit": entries.iter().map(audit_json).collect::<Vec<_>>(),
-        "limit": limit,
-        "offset": offset,
-    })))
 }

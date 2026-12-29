@@ -1,5 +1,9 @@
 //! Master-key encryption: `v1 | 12-byte nonce | AES-256-GCM(ciphertext + tag)`; the key is 32 bytes in base64.
 
+mod keys;
+
+pub use keys::Argon2Keys;
+
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Nonce};
 use api_domain::{DomainError, Result, SecretBox};

@@ -49,6 +49,7 @@ impl RawJson {
                 "input": value,
             })]));
         };
+        crate::audit_trail::body(obj);
         let missing: Vec<Value> = T::REQUIRED
             .iter()
             .filter(|f| !obj.contains_key(**f))

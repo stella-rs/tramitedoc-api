@@ -17,7 +17,9 @@ mod profiles;
 mod sgd;
 mod sgd_templates;
 mod tenant_assets;
+mod tenant_users;
 mod tenants;
+mod type_tests;
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 

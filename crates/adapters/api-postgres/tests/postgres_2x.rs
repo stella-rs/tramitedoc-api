@@ -83,7 +83,9 @@ async fn postgres_2x() {
     })
     .await
     .unwrap();
-    let row = &AuditLog::list(&pg, 1, 0).await.unwrap()[0];
+    let row = &AuditLog::list(&pg, &AuditFilter::default(), 1, 0)
+        .await
+        .unwrap()[0];
     assert_eq!(row.action, "sign_session");
     assert_eq!(row.details.signer.as_ref().unwrap().dni, "12345678");
     assert_eq!(row.details.cert_serial.as_deref(), Some("4097"));
@@ -99,6 +101,7 @@ async fn postgres_2x() {
         allowed_subjects: vec!["u-2".into()],
         tenant_id: None,
         is_test: false,
+        key_hash: None,
         sealed: vec![1, 2, 3],
     };
     let c = ServerCertificateRepository::insert(&pg, new.clone())
@@ -115,6 +118,36 @@ async fn postgres_2x() {
         .unwrap_err();
     assert!(matches!(dup, DomainError::Conflict(_)), "{dup}");
     assert_eq!(pg.sealed(&c.id).await.unwrap().unwrap(), vec![1, 2, 3]);
+    // Its key: without one nothing is asked; attempts in parallel never get more than five.
+    assert!(!c.has_key && pg.key_state(&c.id).await.unwrap().is_none());
+    assert_eq!(pg.settle_key(&c.id, false, 0).await.unwrap(), Ok(()));
+    let set_key = |hash: &str| ServerCertificateUpdate {
+        key_hash: Some(hash.into()),
+        ..Default::default()
+    };
+    let protected = ServerCertificateRepository::update(&pg, &c.id, &set_key("h1"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(protected.has_key);
+    let now = 1_800_000_000_000_000;
+    let mut attempts = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let (pg, id) = (pg.clone(), c.id.clone());
+        attempts.spawn(async move { pg.settle_key(&id, false, now).await.unwrap() });
+    }
+    let results = attempts.join_all().await;
+    let wrong =
+        |r: &&std::result::Result<(), KeyRefusal>| matches!(r, Err(KeyRefusal::Wrong { .. }));
+    assert_eq!(results.iter().filter(wrong).count(), 4, "{results:?}");
+    let locked = Err(KeyRefusal::Locked { minutes: 15 });
+    assert_eq!(pg.settle_key(&c.id, true, now).await.unwrap(), locked);
+    ServerCertificateRepository::update(&pg, &c.id, &set_key("h2"))
+        .await
+        .unwrap();
+    let state = pg.key_state(&c.id).await.unwrap().unwrap();
+    assert!(state == CertificateKeyState::new("h2".into()));
+    assert_eq!(pg.settle_key(&c.id, true, now).await.unwrap(), Ok(()));
     let update = ServerCertificateUpdate {
         is_active: Some(false),
         allowed_subjects: Some(vec![]),
@@ -213,6 +246,7 @@ async fn postgres_tenants() {
             allowed_subjects: vec![],
             tenant_id: Some(t.id.clone()),
             is_test: false,
+            key_hash: None,
             sealed: vec![1],
         },
     )

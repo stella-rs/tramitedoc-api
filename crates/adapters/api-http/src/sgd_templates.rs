@@ -16,19 +16,20 @@ use serde_json::{Value, json};
 
 use crate::admin::admin;
 use crate::admin_console::run_json;
-use crate::admin_samples::{decode_base64, sample_json};
+use crate::admin_samples::decode_base64;
 use crate::error::{Mapping, map};
 use crate::extract::*;
 use crate::format::iso_micros;
 use crate::sgd::system;
 use crate::test_templates::{TEST_PFX, TEST_PFX_PASSWORD};
+use crate::type_tests::type_pdf_json;
 use crate::{ApiError, ApiResult, St};
 
-fn sgd_err(e: api_domain::DomainError) -> ApiError {
+pub(crate) fn sgd_err(e: api_domain::DomainError) -> ApiError {
     map(e, Mapping::Sessions)
 }
 
-fn admin_err(e: api_domain::DomainError) -> ApiError {
+pub(crate) fn admin_err(e: api_domain::DomainError) -> ApiError {
     map(e, Mapping::Admin)
 }
 
@@ -40,10 +41,12 @@ fn template_json(t: &TenantTemplate) -> Value {
     })
 }
 
-fn guide_json(g: Option<&TypeGuide>) -> Value {
-    g.map_or(Value::Null, |g| {
-        json!({"profile_id": g.profile_id, "profile_name": g.profile_name, "stamp_style": g.stamp_style})
-    })
+/// `profile_*` are always null: kept for the SGDs that read them.
+pub(crate) fn guide_json(g: Option<&TypeGuide>) -> Value {
+    g.map_or(
+        Value::Null,
+        |g| json!({"profile_id": null, "profile_name": null, "stamp_style": g.stamp_style}),
+    )
 }
 
 #[derive(Deserialize)]
@@ -174,7 +177,7 @@ pub(crate) async fn import_template(
     Ok((status, Json(template_json(&t))).into_response())
 }
 
-/// `POST /api/sgd/templates/{code}/preview`: the type's sample PDF test-signed (body ignored), like `test-sign-pdf`.
+/// `POST /api/sgd/templates/{code}/preview`: the PDF of the type's template test-signed (body ignored), like `test-sign-pdf`.
 pub(crate) async fn preview(
     State(api): St,
     Path(code): Path<String>,
@@ -212,8 +215,8 @@ pub(crate) async fn admin_document_types(
                 "sgd_template_sha256": d.sgd_template_sha256,
                 "template": v.template.as_ref().map(template_json),
                 "in_sync": v.in_sync,
-                "sample": v.sample.as_ref().map(sample_json),
                 "guide": guide_json(v.guide.as_ref()),
+                "pdf": v.pdf.as_ref().map(type_pdf_json),
             })
         })
         .collect();

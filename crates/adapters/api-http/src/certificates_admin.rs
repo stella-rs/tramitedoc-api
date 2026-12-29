@@ -18,21 +18,31 @@ use crate::context::Caller;
 use crate::error::{Mapping, map};
 use crate::extract::*;
 use crate::format::iso_micros;
-use crate::{ApiError, ApiResult, St};
+use crate::{Api, ApiError, ApiResult, St};
 
 fn err(e: api_domain::DomainError) -> ApiError {
     map(e, Mapping::Sessions)
 }
 
-pub(crate) fn cert_json(c: &ServerCertificate) -> Value {
+fn cert_json(c: &ServerCertificate, holder: Option<&str>) -> Value {
     json!({
         "id": c.id, "name": c.name, "subject": c.subject, "issuer": c.issuer,
-        "serial": c.serial, "dni": c.dni,
+        "serial": c.serial, "dni": c.dni, "holder_name": holder,
         "not_before": iso_micros(c.not_before), "not_after": iso_micros(c.not_after),
-        "allowed_subjects": c.allowed_subjects, "tenant_id": c.tenant_id, "is_test": c.is_test, "is_active": c.is_active,
+        "allowed_subjects": c.allowed_subjects, "tenant_id": c.tenant_id, "is_test": c.is_test, "has_key": c.has_key, "is_active": c.is_active,
         "created_at": iso_micros(c.created_at),
         "last_used_at": c.last_used_at.map(iso_micros),
     })
+}
+
+/// Certificates with their holder's name (the entity's SGD user with that DNI).
+pub(crate) async fn certs_json(api: &Api, certs: &[ServerCertificate]) -> Vec<Value> {
+    let holders = api.server.certificate_holders(certs).await;
+    certs.iter().map(|c| cert_json(c, holders.of(c))).collect()
+}
+
+pub(crate) async fn one_cert_json(api: &Api, cert: ServerCertificate) -> Value {
+    certs_json(api, &[cert]).await.remove(0)
 }
 
 #[derive(Deserialize)]
@@ -50,6 +60,9 @@ struct UploadBody {
     /// Console test runs only; requires `tenant_id`.
     #[serde(default, deserialize_with = "lax_opt_bool")]
     is_test: Option<bool>,
+    /// Key asked on every signature with it.
+    #[serde(default)]
+    certificate_key: Option<String>,
 }
 
 impl Body for UploadBody {
@@ -75,10 +88,42 @@ pub(crate) async fn upload(
             allowed_subjects: body.allowed_subjects,
             tenant: body.tenant_id,
             is_test: body.is_test.unwrap_or(false),
+            key: body.certificate_key,
         })
         .await
         .map_err(err)?;
-    Ok((StatusCode::CREATED, Json(cert_json(&cert))).into_response())
+    Ok((StatusCode::CREATED, Json(one_cert_json(&api, cert).await)).into_response())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GenerateBody {
+    pub dni: String,
+    /// Key asked on every signature with it.
+    pub certificate_key: String,
+    /// Deletes the ones generated before for that user.
+    #[serde(default)]
+    pub replace: bool,
+}
+
+impl Body for GenerateBody {
+    const REQUIRED: &'static [&'static str] = &["dni", "certificate_key"];
+}
+
+/// `POST /api/admin/tenants/{tenant_ref}/test-certificates`: a new test certificate for one of its SGD users.
+pub(crate) async fn generate_test(
+    State(api): St,
+    Path(tenant_ref): Path<String>,
+    Bearer(token): Bearer,
+    raw: RawJson,
+) -> ApiResult<Response> {
+    admin(&api, &token).await?;
+    let body: GenerateBody = raw.parse()?;
+    let cert = api
+        .server
+        .generate_test_certificate(&tenant_ref, &body.dni, &body.certificate_key, body.replace)
+        .await
+        .map_err(crate::sgd_templates::admin_err)?;
+    Ok((StatusCode::CREATED, Json(one_cert_json(&api, cert).await)).into_response())
 }
 
 /// `?is_test=true|false` like pydantic's lax bool.
@@ -109,7 +154,7 @@ pub(crate) async fn list(
         .await
         .map_err(err)?;
     Ok(Json(json!({
-        "certificates": certs.iter().map(cert_json).collect::<Vec<_>>(),
+        "certificates": certs_json(&api, &certs).await,
         "total": certs.len(),
     })))
 }
@@ -121,7 +166,7 @@ pub(crate) async fn get(
 ) -> ApiResult<Json<Value>> {
     admin(&api, &token).await?;
     let c = api.server.get_certificate(&id).await.map_err(err)?;
-    Ok(Json(cert_json(&c)))
+    Ok(Json(one_cert_json(&api, c).await))
 }
 
 #[derive(Deserialize)]
@@ -137,6 +182,9 @@ struct UpdateBody {
     tenant_id: Option<Option<String>>,
     #[serde(default, deserialize_with = "lax_opt_bool")]
     is_test: Option<bool>,
+    /// New key (it can be changed, not removed).
+    #[serde(default)]
+    certificate_key: Option<String>,
 }
 
 impl Body for UpdateBody {
@@ -151,19 +199,25 @@ pub(crate) async fn update(
 ) -> ApiResult<Json<Value>> {
     admin(&api, &token).await?;
     let b: UpdateBody = raw.parse()?;
+    let key_hash = api
+        .server
+        .hash_certificate_key(b.certificate_key.as_deref())
+        .await
+        .map_err(err)?;
     let update = ServerCertificateUpdate {
         name: b.name,
         allowed_subjects: b.allowed_subjects,
         is_active: b.is_active,
         tenant_id: b.tenant_id,
         is_test: b.is_test,
+        key_hash,
     };
     let c = api
         .server
         .update_certificate(&id, update)
         .await
         .map_err(err)?;
-    Ok(Json(cert_json(&c)))
+    Ok(Json(one_cert_json(&api, c).await))
 }
 
 pub(crate) async fn delete(

@@ -1,6 +1,6 @@
 [package]
 name = "api-vault"
-description = "AES-256-GCM sealing of server certificates with the master key (CERT_MASTER_KEY)"
+description = "AES-256-GCM sealing of server certificates with the master key (CERT_MASTER_KEY) and Argon2id hashing of their keys"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,9 @@ publish.workspace = true
 [dependencies]
 api-domain.workspace = true
 aes-gcm.workspace = true
+argon2.workspace = true
 base64.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true

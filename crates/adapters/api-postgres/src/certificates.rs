@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use super::{Postgres, db, from_micros, micros};
 
 const COLUMNS: &str = "id::text AS id, name, subject, issuer, serial, dni, not_before, not_after, \
-     allowed_subjects, tenant_id::text AS tenant_id, is_test, is_active, created_at, last_used_at";
+     allowed_subjects, tenant_id::text AS tenant_id, is_test, key_hash IS NOT NULL AS has_key, is_active, created_at, last_used_at";
 
 fn row(r: &PgRow) -> std::result::Result<ServerCertificate, sqlx::Error> {
     Ok(ServerCertificate {
@@ -24,12 +24,28 @@ fn row(r: &PgRow) -> std::result::Result<ServerCertificate, sqlx::Error> {
         allowed_subjects: r.try_get("allowed_subjects")?,
         tenant_id: r.try_get("tenant_id")?,
         is_test: r.try_get("is_test")?,
+        has_key: r.try_get("has_key")?,
         is_active: r.try_get("is_active")?,
         created_at: micros(r.try_get("created_at")?),
         last_used_at: r
             .try_get::<Option<OffsetDateTime>, _>("last_used_at")?
             .map(micros),
     })
+}
+
+const KEY_COLUMNS: &str = "key_hash, key_failures, key_locked_until";
+
+fn key_row(r: &PgRow) -> std::result::Result<Option<CertificateKeyState>, sqlx::Error> {
+    let Some(hash) = r.try_get::<Option<String>, _>("key_hash")? else {
+        return Ok(None);
+    };
+    Ok(Some(CertificateKeyState {
+        hash,
+        failures: r.try_get("key_failures")?,
+        locked_until: r
+            .try_get::<Option<OffsetDateTime>, _>("key_locked_until")?
+            .map(micros),
+    }))
 }
 
 fn unique(e: sqlx::Error) -> DomainError {
@@ -46,8 +62,8 @@ impl ServerCertificateRepository for Postgres {
         Box::pin(async move {
             let sql = format!(
                 "INSERT INTO server_certificates \
-                   (name, subject, issuer, serial, dni, not_before, not_after, allowed_subjects, sealed, tenant_id, is_test) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11) RETURNING {COLUMNS}"
+                   (name, subject, issuer, serial, dni, not_before, not_after, allowed_subjects, sealed, tenant_id, is_test, key_hash) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12) RETURNING {COLUMNS}"
             );
             let r = sqlx::query(&sql)
                 .bind(&c.name)
@@ -61,6 +77,7 @@ impl ServerCertificateRepository for Postgres {
                 .bind(&c.sealed)
                 .bind(c.tenant_id.as_deref())
                 .bind(c.is_test)
+                .bind(c.key_hash.as_deref())
                 .fetch_one(self.pool())
                 .await
                 .map_err(unique)?;
@@ -102,6 +119,55 @@ impl ServerCertificateRepository for Postgres {
         })
     }
 
+    fn key_state<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<CertificateKeyState>>> {
+        Box::pin(async move {
+            let sql = format!("SELECT {KEY_COLUMNS} FROM server_certificates WHERE id = $1::uuid");
+            let r = sqlx::query(&sql)
+                .bind(id)
+                .fetch_optional(self.pool())
+                .await
+                .map_err(db)?;
+            let state = r.as_ref().map(key_row).transpose().map_err(db)?;
+            Ok(state.flatten())
+        })
+    }
+
+    fn settle_key<'a>(
+        &'a self,
+        id: &'a str,
+        matches: bool,
+        now: Micros,
+    ) -> BoxFuture<'a, Result<std::result::Result<(), KeyRefusal>>> {
+        Box::pin(async move {
+            let mut tx = self.pool().begin().await.map_err(db)?;
+            let sql = format!(
+                "SELECT {KEY_COLUMNS} FROM server_certificates WHERE id = $1::uuid FOR UPDATE"
+            );
+            let r = sqlx::query(&sql)
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(db)?;
+            let state = r.as_ref().map(key_row).transpose().map_err(db)?;
+            let Some(mut state) = state.flatten() else {
+                return Ok(Ok(()));
+            };
+            let settled = state.settle(matches, now);
+            sqlx::query(
+                "UPDATE server_certificates SET key_failures = $2, key_locked_until = $3 \
+                 WHERE id = $1::uuid",
+            )
+            .bind(id)
+            .bind(state.failures)
+            .bind(state.locked_until.map(from_micros))
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+            tx.commit().await.map_err(db)?;
+            Ok(settled)
+        })
+    }
+
     fn update<'a>(
         &'a self,
         id: &'a str,
@@ -114,7 +180,10 @@ impl ServerCertificateRepository for Postgres {
                    allowed_subjects = COALESCE($3, allowed_subjects), \
                    is_active = COALESCE($4, is_active), \
                    tenant_id = CASE WHEN $5 THEN $6::uuid ELSE tenant_id END, \
-                   is_test = COALESCE($7, is_test) \
+                   is_test = COALESCE($7, is_test), \
+                   key_hash = COALESCE($8, key_hash), \
+                   key_failures = CASE WHEN $8 IS NULL THEN key_failures ELSE 0 END, \
+                   key_locked_until = CASE WHEN $8 IS NULL THEN key_locked_until END \
                  WHERE id = $1::uuid RETURNING {COLUMNS}"
             );
             let r = sqlx::query(&sql)
@@ -125,6 +194,7 @@ impl ServerCertificateRepository for Postgres {
                 .bind(u.tenant_id.is_some())
                 .bind(u.tenant_id.clone().flatten())
                 .bind(u.is_test)
+                .bind(u.key_hash.as_deref())
                 .fetch_optional(self.pool())
                 .await
                 .map_err(db)?;

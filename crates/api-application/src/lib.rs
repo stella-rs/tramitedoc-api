@@ -30,6 +30,7 @@ mod session_layout;
 mod sessions;
 mod sgd;
 mod sgd_templates;
+mod sgd_test_certificates;
 mod tenant_logos;
 mod tenant_users;
 mod tenants;
