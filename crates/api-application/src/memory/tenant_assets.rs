@@ -50,6 +50,28 @@ impl TenantLogoRepository for MemoryTenantLogos {
         rows.push((logo.clone(), new.png));
         ready(Ok(logo))
     }
+    fn upsert_all(&self, new: NewTenantLogo) -> BoxFuture<'_, Result<Vec<TenantLogo>>> {
+        Box::pin(async move {
+            let mut out = Vec::new();
+            for kind in LOGO_KINDS {
+                let kind = kind.to_string();
+                out.push(
+                    self.upsert(NewTenantLogo {
+                        kind,
+                        ..new.clone()
+                    })
+                    .await?,
+                );
+            }
+            Ok(out)
+        })
+    }
+    fn delete_all<'a>(&'a self, tenant_id: &'a str) -> BoxFuture<'a, Result<bool>> {
+        let mut rows = self.rows.lock().unwrap();
+        let before = rows.len();
+        rows.retain(|(l, _)| l.tenant_id != tenant_id);
+        ready(Ok(rows.len() != before))
+    }
     fn delete<'a>(&'a self, tenant_id: &'a str, kind: &'a str) -> BoxFuture<'a, Result<bool>> {
         let mut rows = self.rows.lock().unwrap();
         let before = rows.len();
@@ -137,6 +159,20 @@ impl TenantSampleRepository for MemorySamples {
         };
         rows.push((sample.clone(), new.pdf));
         ready(Ok(sample))
+    }
+    fn replace_for_type(&self, new: NewTenantSample) -> BoxFuture<'_, Result<TenantSample>> {
+        let of_type =
+            |s: &TenantSample| s.tenant_id == new.tenant_id && s.doc_type_code == new.doc_type_code;
+        {
+            let mut rows = self.rows.lock().unwrap();
+            let old = rows.iter().find(|(s, _)| of_type(s));
+            let old = old.map(|(s, _)| s.id.clone()).unwrap_or_default();
+            if duplicate(&rows, &new.tenant_id, &new.name, &old) {
+                return ready(Err(conflict()));
+            }
+            rows.retain(|(s, _)| !of_type(s));
+        }
+        self.insert(new)
     }
     fn update<'a>(
         &'a self,

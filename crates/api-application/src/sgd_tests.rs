@@ -34,6 +34,7 @@ async fn real_cert(
             allowed_subjects: vec![],
             tenant_id: Some(t.id.clone()),
             is_test: false,
+            key_hash: None,
             sealed: pack("x", serial.as_bytes()),
         })
         .await
@@ -193,6 +194,7 @@ async fn key_without_tenant_or_inactive_tenant_is_forbidden() {
         pfx: vec![],
         password: String::new(),
         allowed_subjects: vec![],
+        key: None,
     };
     assert_eq!(
         forbidden(s.sgd_upload_certificate(&legacy, req).await),
@@ -268,6 +270,7 @@ async fn certificates_are_scoped_to_the_entity() {
         allowed_subjects: Some(vec![" u-1 ".into(), "u-1".into()]),
         tenant_id: Some(Some(other.id.clone())),
         is_test: Some(true),
+        key_hash: None,
     };
     let c = s.sgd_update_certificate(&k, &mine.id, upd).await.unwrap();
     assert_eq!(c.allowed_subjects, ["u-1"]);

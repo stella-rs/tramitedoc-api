@@ -4,6 +4,7 @@ use api_domain::{SigningProfile, Tenant};
 use td_application::ValidatedSignature;
 use td_domain::{DomainError, Result};
 
+use super::client::SignError;
 use super::logos::validate_logo_png;
 use super::profiles::{PAGE_MODES, check_profile_id, check_stamp_style};
 use super::samples::{check_pdf, clean_filename};
@@ -28,6 +29,8 @@ pub struct ConsoleSign {
     pub tenant: Option<String>,
     /// An active test certificate of `tenant`; absent: its newest, else the built-in one.
     pub certificate_id: Option<String>,
+    /// Key of that certificate, if it has one.
+    pub certificate_key: Option<String>,
     /// One-off PNG for this signature only (validated, never stored).
     pub logo_png: Option<Vec<u8>>,
     /// Global, or owned by a system of `tenant`.
@@ -71,7 +74,7 @@ impl ServerUseCases {
         &self,
         req: ConsoleSign,
         builtin: (&[u8], &str),
-    ) -> Result<ConsoleRun> {
+    ) -> std::result::Result<ConsoleRun, SignError> {
         validate_console_pdf(&req.pdf)?;
         if let Some(png) = &req.logo_png {
             validate_logo_png(png)?;
@@ -85,7 +88,8 @@ impl ServerUseCases {
         if certificate_id.is_some() && tenant_id.is_none() {
             return Err(DomainError::invalid(
                 "certificate_id requiere tenant (la entidad del certificado de prueba)",
-            ));
+            )
+            .into());
         }
         let profile = match given(&req.profile_id) {
             Some(id) => Some(self.console_profile(tenant_id, id).await?),
@@ -101,12 +105,18 @@ impl ServerUseCases {
             if !PAGE_MODES.contains(&mode.as_str()) {
                 return Err(DomainError::invalid(format!(
                     "page_mode debe ser first, last, all o list (valor recibido: {mode:?})"
-                )));
+                ))
+                .into());
             }
             layout.page_mode = Some(mode);
         }
         let certificate = self
-            .test_certificate_in(tenant_id, certificate_id, builtin)
+            .test_certificate_in(
+                tenant_id,
+                certificate_id,
+                req.certificate_key.as_deref(),
+                builtin,
+            )
             .await?;
         let filename = clean_filename(req.filename.as_deref(), "documento");
         let run = self

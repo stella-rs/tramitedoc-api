@@ -49,6 +49,8 @@ pub struct SessionOptions {
     pub stamp_style: String,
     /// The system's stored PNG, resolved at creation (sent to the agent as `logo_png_base64`).
     pub logo_png: Option<Vec<u8>>,
+    /// «| Firma Digital» after the logo of a `firma` stamp (older agents ignore it).
+    pub logo_label: bool,
     /// Letterhead signature (one signature on page 1) instead of a stamp.
     pub membrete: bool,
     /// Letterhead texts (required with `membrete`).

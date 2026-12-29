@@ -5,6 +5,7 @@ use td_application::{SignKind, SignOptions, SignedDocument, ValidatedSignature};
 use td_domain::{DomainError, Result};
 
 use super::ServerUseCases;
+use super::client::SignError;
 use super::keys::is_uuid;
 use super::logos::{logo_kind_for, stored_logo};
 use super::profiles::{apply_profile, check_stamp_style, signing_for_level};
@@ -67,6 +68,29 @@ pub struct TestGuide {
     pub profile: Option<SigningProfile>,
     /// Only without a profile; empty = "firma".
     pub stamp_style: String,
+    /// The document type's position for that stamp, if it has one.
+    pub layout: TestLayout,
+}
+
+/// The guide linked to what is signed (an entity's sample or a document type).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkedGuide {
+    pub tenant_id: String,
+    pub profile_id: Option<String>,
+    pub stamp_style: Option<String>,
+    /// The type whose stamp positions apply.
+    pub doc_type_code: Option<String>,
+}
+
+impl From<&TenantSample> for LinkedGuide {
+    fn from(s: &TenantSample) -> Self {
+        Self {
+            tenant_id: s.tenant_id.clone(),
+            profile_id: s.profile_id.clone(),
+            stamp_style: s.stamp_style.clone(),
+            doc_type_code: s.doc_type_code.clone(),
+        }
+    }
 }
 
 /// Certificate a test run signs with: an entity's test certificate or the built-in one (`id: None`).
@@ -89,38 +113,60 @@ impl ServerUseCases {
         self.sample_of(tenant, sample_id).await
     }
 
-    /// The request's profile (global or the key's) > the sample's; without either, the request's or the sample's style.
+    /// The request's profile (global or the key's) > the linked guide's; without either, the request's
+    /// or the guide's style, where the linked type has that stamp.
     pub async fn test_guide(
         &self,
         key: &ApiKey,
         profile_id: Option<&str>,
         stamp_style: Option<&str>,
-        sample: Option<&TenantSample>,
+        linked: Option<&LinkedGuide>,
     ) -> Result<TestGuide> {
         let profile = match profile_id.map(str::trim).filter(|p| !p.is_empty()) {
             Some(id) => Some(self.profile_for(key, id).await?),
-            None => match sample {
-                Some(s) => self.sample_profile(s).await?,
+            None => match linked {
+                Some(g) => self.linked_profile(g).await?,
                 None => None,
             },
         };
         if profile.is_some() {
             return Ok(TestGuide {
                 profile,
-                stamp_style: String::new(),
+                ..TestGuide::default()
             });
         }
         let style = stamp_style
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .or_else(|| sample.and_then(|s| s.stamp_style.as_deref()));
+            .or_else(|| linked.and_then(|g| g.stamp_style.as_deref()));
+        let stamp_style = style
+            .map(check_stamp_style)
+            .transpose()?
+            .unwrap_or_default();
         Ok(TestGuide {
             profile: None,
-            stamp_style: style
-                .map(check_stamp_style)
-                .transpose()?
-                .unwrap_or_default(),
+            layout: self.linked_layout(linked, &stamp_style).await?,
+            stamp_style,
         })
+    }
+
+    /// The position of the linked type's stamp, as a real signature of that type would get it.
+    async fn linked_layout(&self, linked: Option<&LinkedGuide>, style: &str) -> Result<TestLayout> {
+        let Some(g) = linked else {
+            return Ok(TestLayout::default());
+        };
+        let Some(code) = g.doc_type_code.as_deref() else {
+            return Ok(TestLayout::default());
+        };
+        let style = if style.is_empty() { "firma" } else { style };
+        let stamp = self.stamps.get(&g.tenant_id, code, style).await?;
+        Ok(stamp.map_or_else(TestLayout::default, |s| TestLayout {
+            stamp_x: s.stamp_x,
+            stamp_y: s.stamp_y,
+            page_mode: Some(s.page_mode),
+            pages: s.pages,
+            ..TestLayout::default()
+        }))
     }
 
     /// `certificate_id` (an active test certificate of the key's entity) > the entity's newest > `builtin`.
@@ -128,10 +174,16 @@ impl ServerUseCases {
         &self,
         key: &ApiKey,
         certificate_id: Option<&str>,
+        certificate_key: Option<&str>,
         builtin: (&[u8], &str),
-    ) -> Result<TestCertificate> {
-        self.test_certificate_in(key.tenant_id.as_deref(), certificate_id, builtin)
-            .await
+    ) -> std::result::Result<TestCertificate, SignError> {
+        self.test_certificate_in(
+            key.tenant_id.as_deref(),
+            certificate_id,
+            certificate_key,
+            builtin,
+        )
+        .await
     }
 
     /// Like [`Self::test_certificate`] for an entity id (`None`: only `builtin`; a `certificate_id` is then Forbidden).
@@ -139,29 +191,32 @@ impl ServerUseCases {
         &self,
         tenant: Option<&str>,
         certificate_id: Option<&str>,
+        certificate_key: Option<&str>,
         builtin: (&[u8], &str),
-    ) -> Result<TestCertificate> {
+    ) -> std::result::Result<TestCertificate, SignError> {
         let chosen = match certificate_id.map(str::trim).filter(|c| !c.is_empty()) {
             Some(raw) => {
                 let id = raw.to_ascii_lowercase();
                 if !is_uuid(&id) {
-                    return Err(DomainError::invalid(format!(
-                        "certificate_id inválido: {raw:?}"
-                    )));
+                    return Err(
+                        DomainError::invalid(format!("certificate_id inválido: {raw:?}")).into(),
+                    );
                 }
                 let cert = self.get_certificate(&id).await?;
                 if !cert.is_test {
                     return Err(DomainError::forbidden(
                         "Las pruebas solo usan certificados de prueba (is_test)",
-                    ));
+                    )
+                    .into());
                 }
                 if tenant.is_none() || cert.tenant_id.as_deref() != tenant {
                     return Err(DomainError::forbidden(
                         "El certificado de prueba no pertenece a la entidad",
-                    ));
+                    )
+                    .into());
                 }
                 if !cert.is_active {
-                    return Err(DomainError::forbidden("El certificado está desactivado"));
+                    return Err(DomainError::forbidden("El certificado está desactivado").into());
                 }
                 Some(cert)
             }
@@ -172,6 +227,7 @@ impl ServerUseCases {
         };
         match chosen {
             Some(cert) => {
+                self.check_certificate_key(&cert, certificate_key).await?;
                 let (password, pfx) = self.unseal(&cert.id).await?;
                 Ok(TestCertificate {
                     id: Some(cert.id),
@@ -280,6 +336,7 @@ impl ServerUseCases {
         match found {
             Some((png, source)) => {
                 opts.logo_content = Some(png);
+                opts.logo_label = source == "tenant" && self.label_of(ids.1).await;
                 source
             }
             None => "default",

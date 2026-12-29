@@ -105,21 +105,37 @@ async fn certificate_choice_for_an_entity() {
     let t = Some(a.id.as_str());
 
     // No certificate_id: the entity's newest active test cert.
-    let c = s.test_certificate_in(t, None, builtin).await.unwrap();
+    let c = s.test_certificate_in(t, None, None, builtin).await.unwrap();
     assert_eq!(
         (c.id.as_deref(), c.pfx.as_slice(), c.password.as_str()),
         (Some(newest.id.as_str()), &b"21"[..], "clave-21")
     );
     let c = s
-        .test_certificate_in(t, Some(&older.id), builtin)
+        .test_certificate_in(t, Some(&older.id), None, builtin)
         .await
         .unwrap();
     assert_eq!(c.id, Some(older.id.clone()));
     // Never a real, foreign or entity-less one.
-    forbidden(s.test_certificate_in(t, Some(&real.id), builtin).await);
-    forbidden(s.test_certificate_in(t, Some(&foreign.id), builtin).await);
-    forbidden(s.test_certificate_in(None, Some(&older.id), builtin).await);
-    invalid(s.test_certificate_in(t, Some("nope"), builtin).await);
+    forbidden(
+        s.test_certificate_in(t, Some(&real.id), None, builtin)
+            .await
+            .map_err(Into::into),
+    );
+    forbidden(
+        s.test_certificate_in(t, Some(&foreign.id), None, builtin)
+            .await
+            .map_err(Into::into),
+    );
+    forbidden(
+        s.test_certificate_in(None, Some(&older.id), None, builtin)
+            .await
+            .map_err(Into::into),
+    );
+    invalid(
+        s.test_certificate_in(t, Some("nope"), None, builtin)
+            .await
+            .map_err(Into::into),
+    );
 }
 
 #[tokio::test]
@@ -137,7 +153,12 @@ async fn console_sign_rejects_bad_input_before_signing() {
     };
     let run = |req: ConsoleSign| {
         let s = &s;
-        async move { s.console_test_sign(req, builtin).await.map(|r| r.filename) }
+        async move {
+            s.console_test_sign(req, builtin)
+                .await
+                .map(|r| r.filename)
+                .map_err(DomainError::from)
+        }
     };
 
     assert!(

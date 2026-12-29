@@ -156,21 +156,35 @@ impl ServerUseCases {
         Ok(())
     }
 
-    /// [`resolve_logo`] with this server's logo repositories.
-    pub async fn resolve_logo(
-        &self,
-        key: &ApiKey,
-        kind: SignKind,
-        opts: &SignOptions,
-    ) -> Option<Vec<u8>> {
-        resolve_logo(
+    /// Fills in the stored logo when the request has none; the entity's own comes with its label option.
+    pub(crate) async fn apply_logo(&self, key: &ApiKey, kind: SignKind, opts: &mut SignOptions) {
+        if opts.logo_content.is_some() || !opts.logo_url.trim().is_empty() {
+            return;
+        }
+        let found = stored_logo(
             self.logos.as_ref(),
             self.tenant_logos.as_ref(),
-            key,
+            (Some(&key.id), key.tenant_id.as_deref()),
             kind,
             opts,
         )
-        .await
+        .await;
+        if let Some((png, source)) = found {
+            opts.logo_content = Some(png);
+            opts.logo_label = source == "tenant" && self.label_of(key.tenant_id.as_deref()).await;
+        }
+    }
+
+    /// Whether the entity's `firma` stamps show «| Firma Digital»; unreadable = no.
+    pub(crate) async fn label_of(&self, tenant_id: Option<&str>) -> bool {
+        let Some(id) = tenant_id else { return false };
+        match self.tenants.get(id).await {
+            Ok(t) => t.is_some_and(|t| t.logo_label),
+            Err(e) => {
+                warn!("No se pudo leer la entidad {id} ({e}); se firma sin el rótulo");
+                false
+            }
+        }
     }
 }
 

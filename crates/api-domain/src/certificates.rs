@@ -1,6 +1,6 @@
 //! Certificates kept on the server (encrypted `.pfx`), usable only by Zitadel users they belong to.
 
-use crate::{BoxFuture, Micros, Result};
+use crate::{BoxFuture, CertificateKeyState, KeyRefusal, Micros, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerCertificate {
@@ -20,6 +20,8 @@ pub struct ServerCertificate {
     pub tenant_id: Option<String>,
     /// Only for console test runs, never for real signatures; always has an entity.
     pub is_test: bool,
+    /// Protected: signing with it asks for its key.
+    pub has_key: bool,
     pub is_active: bool,
     pub created_at: Micros,
     pub last_used_at: Option<Micros>,
@@ -49,6 +51,8 @@ pub struct NewServerCertificate {
     pub allowed_subjects: Vec<String>,
     pub tenant_id: Option<String>,
     pub is_test: bool,
+    /// Argon2id hash of its key; `None` = signs without one.
+    pub key_hash: Option<String>,
     /// `.pfx` and its password, encrypted with the master key ([`SecretBox`]).
     pub sealed: Vec<u8>,
 }
@@ -61,6 +65,8 @@ pub struct ServerCertificateUpdate {
     /// `Some(None)` = users of the global issuer.
     pub tenant_id: Option<Option<String>>,
     pub is_test: Option<bool>,
+    /// Hash of a new key; also forgets the failed attempts and the lock.
+    pub key_hash: Option<String>,
 }
 
 /// Server certificates (implemented by `api-postgres`).
@@ -71,6 +77,15 @@ pub trait ServerCertificateRepository: Send + Sync {
     fn get<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<ServerCertificate>>>;
     /// The encrypted `.pfx` + password.
     fn sealed<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<Vec<u8>>>>;
+    /// `None` when the certificate has no key.
+    fn key_state<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<CertificateKeyState>>>;
+    /// Applies [`CertificateKeyState::settle`] atomically.
+    fn settle_key<'a>(
+        &'a self,
+        id: &'a str,
+        matches: bool,
+        now: Micros,
+    ) -> BoxFuture<'a, Result<std::result::Result<(), KeyRefusal>>>;
     fn update<'a>(
         &'a self,
         id: &'a str,

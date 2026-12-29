@@ -8,6 +8,8 @@ members = [
   "crates/adapters/api-zitadel",
   "crates/adapters/api-redis",
   "crates/adapters/api-vault",
+  "crates/adapters/api-gotenberg",
+  "crates/adapters/api-testca",
   "crates/adapters/api-http",
   "crates/adapters/api-grpc",
   "services/tramitedoc-api",
@@ -22,16 +24,16 @@ publish = false
 
 [workspace.dependencies]
 # Signing engine from tramitedoc-agent: bump the rev in every entry at once (all ten together).
-td-domain = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
-td-application = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
-td-x509 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
-td-pades = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
-td-pkcs12 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
-td-net = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
-td-os = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
-td-proto = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
-td-grpc = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
-td-legacy-json = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "7311635" }
+td-domain = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
+td-application = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
+td-x509 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
+td-pades = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
+td-pkcs12 = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
+td-net = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
+td-os = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
+td-proto = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
+td-grpc = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
+td-legacy-json = { git = "https://github.com/stella-rs/tramitedoc-agent", rev = "76b02b9" }
 
 # Internal crates
 api-domain = { path = "crates/api-domain" }
@@ -42,6 +44,8 @@ api-postgres = { path = "crates/adapters/api-postgres" }
 api-zitadel = { path = "crates/adapters/api-zitadel" }
 api-redis = { path = "crates/adapters/api-redis" }
 api-vault = { path = "crates/adapters/api-vault" }
+api-gotenberg = { path = "crates/adapters/api-gotenberg" }
+api-testca = { path = "crates/adapters/api-testca" }
 
 # Core
 serde = { version = "1", features = ["derive"] }
@@ -53,6 +57,9 @@ sha2 = { version = "0.10", features = ["oid"] }
 base64 = "0.22"
 # Logo validation (already in the tree through the engine's td-stamp).
 png = "0.18"
+# Generated test certificates; p12-keystore is the one the engine reads .pfx files with.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+p12-keystore = "0.4"
 
 # Runtime, HTTP and gRPC
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "signal", "sync", "io-util"] }
@@ -68,6 +75,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "migrate", "macros", "time"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 aes-gcm = "0.10"
+argon2 = { version = "0.5", features = ["std"] }
 redis = { version = "1.8", default-features = false, features = ["tokio-comp", "connection-manager"] }
 
 # Configuration (viper-like: defaults < file < env) and structured logs (zerolog-like JSON)
@@ -85,6 +93,12 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# Argon2 is meant to be slow; unoptimized it takes seconds in tests and local runs.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

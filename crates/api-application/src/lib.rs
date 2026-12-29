@@ -3,20 +3,23 @@
 use std::sync::Arc;
 
 use api_domain::{
-    AdminAuthenticator, ApiKeyRepository, AuditLog, DocTypeStampRepository, Micros, SecretBox,
-    ServerCertificateRepository, SgdStatusRepository, SgdTemplateRepository, SignSessionStore,
-    SignerAuthenticator, SigningProfileRepository, SystemLogoRepository, TenantLogoRepository,
-    TenantRepository, TenantSampleRepository,
+    AdminAuthenticator, ApiKeyRepository, AuditLog, CertificateKeyHasher, DocTypeStampRepository,
+    Micros, PdfConverter, SecretBox, ServerCertificateRepository, SgdStatusRepository,
+    SgdTemplateRepository, SignSessionStore, SignerAuthenticator, SigningProfileRepository,
+    SystemLogoRepository, TenantLogoRepository, TenantRepository, TenantSampleRepository,
+    TenantUserRepository, TestCertificateIssuer, TypeTestRepository,
 };
 use td_domain::ports::{Clock, Downloader, Pkcs12Opener, SecureRandom};
 
 use td_application::{SigningUseCases, ValidationUseCases};
 
 mod admin;
+mod certificate_keys;
 mod client;
 mod console_sign;
 mod doc_type_stamps;
 mod keys;
+mod logo_trim;
 mod logos;
 pub mod memory;
 mod profiles;
@@ -28,7 +31,9 @@ mod sessions;
 mod sgd;
 mod sgd_templates;
 mod tenant_logos;
+mod tenant_users;
 mod tenants;
+mod test_certificates;
 mod test_sign;
 
 pub use client::{SignContext, SignError};
@@ -59,12 +64,13 @@ pub use sgd::{
 };
 pub use sgd_templates::{
     CatalogSync, DocumentTypeView, DocumentTypes, MAX_SGD_TYPES, MAX_TEMPLATE_BYTES,
-    SgdTemplateInfo, SgdTypeInput, TEMPLATE_CHANGED, TEMPLATE_EXISTS, TYPE_NOT_IN_CATALOG,
-    TypeGuide, check_doc_type_code, in_sync, validate_docx,
+    SgdTemplateInfo, SgdTypeInput, StampLogo, StampLooks, TEMPLATE_CHANGED, TEMPLATE_EXISTS,
+    TYPE_NOT_IN_CATALOG, TypeGuide, TypePdf, check_doc_type_code, in_sync, validate_docx,
 };
+pub use tenant_users::{CertificateHolders, MAX_SGD_USERS, SgdUserInput};
 pub use tenants::normalize_issuer;
 pub use test_sign::{
-    LogoOwner, TEST_REASON, TestCertificate, TestGuide, TestInput, TestLayout, TestRun,
+    LinkedGuide, LogoOwner, TEST_REASON, TestCertificate, TestGuide, TestInput, TestLayout, TestRun,
 };
 
 /// Source of a document on the server.
@@ -126,6 +132,12 @@ pub struct ServerUseCases {
     pub sgd_templates: Arc<dyn SgdTemplateRepository>,
     /// Fixed stamp position per document type and style.
     pub stamps: Arc<dyn DocTypeStampRepository>,
+    /// Each entity's SGD users (DNI and name).
+    pub tenant_users: Arc<dyn TenantUserRepository>,
+    /// Each type's test guide and the PDF generated from its template.
+    pub type_tests: Arc<dyn TypeTestRepository>,
+    /// Turns the DOCX templates into PDF for the test signatures.
+    pub converter: Arc<dyn PdfConverter>,
     pub admins: Arc<dyn AdminAuthenticator>,
     /// End users behind a system (`X-Signer-Token`).
     pub signers: Arc<dyn SignerAuthenticator>,
@@ -136,6 +148,8 @@ pub struct ServerUseCases {
     /// Certificates kept on the server, sealed with [`vault`](Self::vault).
     pub certificates: Arc<dyn ServerCertificateRepository>,
     pub vault: Arc<dyn SecretBox>,
+    /// Hashes the keys that protect them.
+    pub key_hasher: Arc<dyn CertificateKeyHasher>,
     /// A server certificate needs a second-factor login at most this old.
     pub max_auth_age_secs: u64,
     /// Configured with [`Storage::Memory`](td_application::Storage::Memory).
@@ -146,6 +160,8 @@ pub struct ServerUseCases {
     pub clock: Arc<dyn Clock>,
     /// API key generator.
     pub random: Arc<dyn SecureRandom>,
+    /// Issuer of the generated test certificates.
+    pub test_ca: Arc<dyn TestCertificateIssuer>,
 }
 
 impl ServerUseCases {

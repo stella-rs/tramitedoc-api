@@ -41,6 +41,10 @@ pub trait TenantLogoRepository: Send + Sync {
     ) -> BoxFuture<'a, Result<Option<StoredTenantLogo>>>;
     /// Inserts or replaces (sets `updated_at`).
     fn upsert(&self, logo: NewTenantLogo) -> BoxFuture<'_, Result<TenantLogo>>;
+    /// One PNG for every kind in [`LOGO_KINDS`](crate::LOGO_KINDS), all or none; `logo.kind` is ignored.
+    fn upsert_all(&self, logo: NewTenantLogo) -> BoxFuture<'_, Result<Vec<TenantLogo>>>;
+    /// Every logo of the entity; false if there was none.
+    fn delete_all<'a>(&'a self, tenant_id: &'a str) -> BoxFuture<'a, Result<bool>>;
     /// False if there was none.
     fn delete<'a>(&'a self, tenant_id: &'a str, kind: &'a str) -> BoxFuture<'a, Result<bool>>;
 }
@@ -114,6 +118,8 @@ pub trait TenantSampleRepository: Send + Sync {
         id: &'a str,
     ) -> BoxFuture<'a, Result<Option<StoredSample>>>;
     fn insert(&self, sample: NewTenantSample) -> BoxFuture<'_, Result<TenantSample>>;
+    /// Inserts it in place of the sample of its `doc_type_code`, if any (both or nothing).
+    fn replace_for_type(&self, sample: NewTenantSample) -> BoxFuture<'_, Result<TenantSample>>;
     fn update<'a>(
         &'a self,
         tenant_id: &'a str,

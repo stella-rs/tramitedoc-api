@@ -28,6 +28,8 @@ pub struct UploadCertificate {
     pub tenant: Option<String>,
     /// Console test runs only (chain trust not required); needs `tenant`.
     pub is_test: bool,
+    /// Asked on every signature (only its hash is stored); `None` = signs without one.
+    pub key: Option<String>,
 }
 
 fn not_found() -> DomainError {
@@ -123,6 +125,7 @@ impl ServerUseCases {
         } else {
             self.check_certificate(chain).await?
         };
+        let key_hash = self.hash_certificate_key(req.key.as_deref()).await?;
         let sealed = self.vault.seal(&pack(&req.password, &req.pfx))?;
         self.certificates
             .insert(NewServerCertificate {
@@ -136,6 +139,7 @@ impl ServerUseCases {
                 allowed_subjects: clean(req.allowed_subjects),
                 tenant_id,
                 is_test: req.is_test,
+                key_hash,
                 sealed,
             })
             .await
@@ -259,7 +263,7 @@ impl ServerUseCases {
         })
     }
 
-    /// Recent second factor, the user's certificate, still valid: fills `opts` with the `.pfx`.
+    /// Recent second factor, the user's certificate, its key, still valid: fills `opts` with the `.pfx`.
     pub(crate) async fn use_server_certificate(
         &self,
         ctx: &SignContext,
@@ -283,6 +287,8 @@ impl ServerUseCases {
         if !cert.usable_by(signer) {
             return Err(DomainError::forbidden("El certificado no pertenece al usuario").into());
         }
+        self.check_certificate_key(&cert, ctx.certificate_key.as_deref())
+            .await?;
         let (password, pfx) = self.unseal(&cert.id).await?;
         let opened = self.pkcs12.open(&pfx, &password)?;
         self.check_certificate(opened.certificate_chain()).await?;

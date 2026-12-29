@@ -1,8 +1,11 @@
 //! Administration: admin token check, API key lifecycle, allowed domains and the audit log.
 
-use api_domain::{Admin, AllowedDomain, ApiKey, ApiKeyUpdate, AuditEntry, Micros, NewApiKey};
+use api_domain::{
+    Admin, AllowedDomain, ApiKey, ApiKeyUpdate, AuditEntry, AuditFilter, Micros, NewApiKey,
+    NewAuditEvent,
+};
 use td_domain::{DomainError, Result};
-use tracing::info;
+use tracing::{info, warn};
 
 use super::ServerUseCases;
 use super::keys::{check_key_id, generate_key, generate_slug, hash_key, is_slug};
@@ -131,12 +134,29 @@ impl ServerUseCases {
         self.keys.remove_domain(id, &domain.to_lowercase()).await
     }
 
-    pub async fn audit_entries(&self, limit: i64, offset: i64) -> Result<Vec<AuditEntry>> {
+    /// One page of the audit.
+    pub async fn audit_entries(
+        &self,
+        filter: &AuditFilter,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<AuditEntry>> {
         if limit < 0 || offset < 0 {
             return Err(DomainError::invalid(
                 "limit y offset no pueden ser negativos",
             ));
         }
-        self.audit.list(limit, offset).await
+        self.audit.list(filter, limit, offset).await
+    }
+
+    pub async fn audit_count(&self, filter: &AuditFilter) -> Result<i64> {
+        self.audit.count(filter).await
+    }
+
+    /// Records something that isn't a signature; a failure to do so is only logged, like the signatures'.
+    pub async fn audit_event(&self, event: NewAuditEvent) {
+        if let Err(e) = self.audit.record_event(event).await {
+            warn!("Error en audit log: {e}");
+        }
     }
 }

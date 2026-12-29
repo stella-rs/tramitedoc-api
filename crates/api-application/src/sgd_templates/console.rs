@@ -14,11 +14,12 @@ use crate::ServerUseCases;
 use crate::keys::hex;
 
 impl ServerUseCases {
-    /// The entity's catalog with each type's template, sample and guide, plus orphan templates.
+    /// The entity's catalog with each type's template and guide, plus orphan templates.
     pub async fn tenant_document_types(&self, tenant_ref: &str) -> Result<DocumentTypes> {
         let tenant = self.get_tenant(tenant_ref).await?;
         let catalog = self.sgd_templates.catalog(&tenant.id).await?;
         let mut templates = self.sgd_templates.list_templates(&tenant.id).await?;
+        let guides = self.type_guides(&tenant.id).await?;
         let samples = self.samples.list(&tenant.id).await?;
         let catalog_updated_at = catalog.iter().map(|d| d.updated_at).max();
         let mut types = Vec::with_capacity(catalog.len());
@@ -27,13 +28,12 @@ impl ServerUseCases {
                 .iter()
                 .position(|t| t.doc_type_code == doc.code)
                 .map(|i| templates.remove(i));
-            let sample = sample_of_type(&samples, &doc.code).cloned();
             types.push(DocumentTypeView {
                 in_sync: in_sync(&doc, template.as_ref()),
-                guide: self.type_guide(sample.as_ref()).await?,
+                guide: guides.of(&doc.code),
+                pdf: sample_of_type(&samples, &doc.code).cloned(),
                 doc_type: doc,
                 template,
-                sample,
             });
         }
         Ok(DocumentTypes {

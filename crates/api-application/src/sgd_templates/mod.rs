@@ -1,16 +1,20 @@
 //! SGD document templates: tramitedoc is the source of truth. The SGD pushes its catalog and pulls (or bootstraps)
-//! the DOCX templates with its system key; admins manage them per entity and link a sample PDF to each type.
+//! the DOCX templates with its system key; admins manage them per entity, with the guide each type is test-signed with.
 
 mod console;
+mod guides;
+mod placing;
 mod system;
+mod testing;
 mod validation;
 
 use api_domain::{DOC_TYPE_TAKEN, Micros, SgdDocumentType, TenantSample, TenantTemplate};
 use td_domain::{DomainError, Result};
 
 use super::ServerUseCases;
-use super::test_sign::TestGuide;
 
+pub use placing::{StampLogo, StampLooks};
+pub use testing::TypePdf;
 pub use validation::{
     MAX_SGD_TYPES, MAX_TEMPLATE_BYTES, SgdTypeInput, check_doc_type_code, validate_docx,
 };
@@ -41,13 +45,10 @@ pub struct CatalogSync {
     pub import: Vec<String>,
 }
 
-/// The guide a type's sample PDF is signed with.
+/// The stamp a type is test-signed with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypeGuide {
-    pub profile_id: Option<String>,
-    /// `None` if the profile no longer exists.
-    pub profile_name: Option<String>,
-    pub stamp_style: Option<String>,
+    pub stamp_style: String,
 }
 
 /// A template the SGD may pull (`GET /api/sgd/templates`).
@@ -57,6 +58,7 @@ pub struct SgdTemplateInfo {
     pub name: String,
     pub template: TenantTemplate,
     pub guide: Option<TypeGuide>,
+    /// It can be previewed signed (it has an uploaded PDF, or the server can generate it).
     pub has_sample: bool,
 }
 
@@ -66,8 +68,9 @@ pub struct DocumentTypeView {
     pub doc_type: SgdDocumentType,
     pub template: Option<TenantTemplate>,
     pub in_sync: bool,
-    pub sample: Option<TenantSample>,
     pub guide: Option<TypeGuide>,
+    /// The uploaded PDF it is test-signed with; `None`: the one generated from the template.
+    pub pdf: Option<TenantSample>,
 }
 
 /// `GET /api/admin/tenants/{ref}/document-types`.
@@ -87,23 +90,6 @@ fn sample_of_type<'a>(samples: &'a [TenantSample], code: &str) -> Option<&'a Ten
 }
 
 impl ServerUseCases {
-    /// The sample's profile/style as shown to the console and the SGD; `None` without either.
-    async fn type_guide(&self, sample: Option<&TenantSample>) -> Result<Option<TypeGuide>> {
-        let Some(s) = sample else { return Ok(None) };
-        if s.profile_id.is_none() && s.stamp_style.is_none() {
-            return Ok(None);
-        }
-        let profile_name = match &s.profile_id {
-            Some(id) => self.profiles.get(id).await?.map(|p| p.name),
-            None => None,
-        };
-        Ok(Some(TypeGuide {
-            profile_id: s.profile_id.clone(),
-            profile_name,
-            stamp_style: s.stamp_style.clone(),
-        }))
-    }
-
     async fn catalog_type(&self, tenant_id: &str, code: &str) -> Result<Option<SgdDocumentType>> {
         self.sgd_templates.get_type(tenant_id, code.trim()).await
     }
@@ -126,30 +112,5 @@ impl ServerUseCases {
             return Err(DomainError::conflict(DOC_TYPE_TAKEN));
         }
         Ok(Some(code.to_string()))
-    }
-
-    /// The type's sample PDF and the guide it is signed with (its profile if still usable, else its style).
-    pub(crate) async fn preview_input(
-        &self,
-        tenant_id: &str,
-        code: &str,
-    ) -> Result<(TenantSample, Vec<u8>, TestGuide)> {
-        let samples = self.samples.list(tenant_id).await?;
-        let sample = sample_of_type(&samples, code.trim())
-            .ok_or_else(|| DomainError::not_found("Sin PDF de prueba para este tipo"))?;
-        let (sample, pdf) = self.sample_of(tenant_id, &sample.id).await?;
-        let profile = self.sample_profile(&sample).await?;
-        let stamp_style = match &profile {
-            Some(_) => String::new(),
-            None => sample.stamp_style.clone().unwrap_or_default(),
-        };
-        Ok((
-            sample,
-            pdf,
-            TestGuide {
-                profile,
-                stamp_style,
-            },
-        ))
     }
 }

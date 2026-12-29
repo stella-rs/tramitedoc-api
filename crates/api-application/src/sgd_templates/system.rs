@@ -13,7 +13,7 @@ use super::{
 use crate::ServerUseCases;
 use crate::console_sign::ConsoleRun;
 use crate::keys::hex;
-use crate::test_sign::{LogoOwner, TestInput, TestLayout};
+use crate::test_sign::{LogoOwner, TestInput};
 
 impl ServerUseCases {
     /// Replaces the key's entity catalog (upsert listed, delete unlisted).
@@ -56,17 +56,18 @@ impl ServerUseCases {
     pub async fn sgd_template_list(&self, key: &ApiKey) -> Result<Vec<SgdTemplateInfo>> {
         let tenant = self.sgd_tenant(key).await?;
         let catalog = self.sgd_templates.catalog(&tenant.id).await?;
+        let guides = self.type_guides(&tenant.id).await?;
         let samples = self.samples.list(&tenant.id).await?;
         let mut out = Vec::new();
         for t in self.sgd_templates.list_templates(&tenant.id).await? {
             let Some(doc) = catalog.iter().find(|d| d.code == t.doc_type_code) else {
                 continue;
             };
-            let sample = sample_of_type(&samples, &t.doc_type_code);
             out.push(SgdTemplateInfo {
                 name: doc.name.clone(),
-                guide: self.type_guide(sample).await?,
-                has_sample: sample.is_some(),
+                guide: guides.of(&doc.code),
+                has_sample: self.converter.enabled()
+                    || sample_of_type(&samples, &t.doc_type_code).is_some(),
                 template: t,
             });
         }
@@ -143,8 +144,8 @@ impl ServerUseCases {
         Ok((template, created))
     }
 
-    /// Test-signs the type's sample with the entity's newest test certificate (else `builtin`) and the
-    /// system/entity logos; no audit.
+    /// Test-signs the type's PDF with the entity's newest test certificate without a key (nobody is there to
+    /// type it; else `builtin`) and the system/entity logos; no audit.
     pub async fn sgd_preview(
         &self,
         key: &ApiKey,
@@ -152,27 +153,36 @@ impl ServerUseCases {
         builtin: (&[u8], &str),
     ) -> Result<ConsoleRun> {
         let tenant = self.sgd_tenant(key).await?;
-        let (sample, pdf, guide) = self.preview_input(&tenant.id, code).await?;
-        let certificate = self
-            .test_certificate_in(Some(&tenant.id), None, builtin)
-            .await?;
+        let (doc, guide) = self.preview_input(key, code).await?;
+        let open = self
+            .tenant_test_certificates(&tenant.id)
+            .await?
+            .into_iter()
+            .find(|c| !c.has_key);
+        let certificate = match &open {
+            Some(c) => {
+                self.test_certificate_in(Some(&tenant.id), Some(&c.id), None, builtin)
+                    .await?
+            }
+            None => self.test_certificate_in(None, None, None, builtin).await?,
+        };
         let run = self
             .test_sign(
                 guide.profile.as_ref(),
                 TestInput {
-                    pdf: &pdf,
-                    filename: &sample.filename,
+                    pdf: &doc.pdf,
+                    filename: &doc.filename,
                     pfx: &certificate.pfx,
                     pfx_password: &certificate.password,
                     logos: LogoOwner::Key(key),
                     logo_png: None,
                     stamp_style: &guide.stamp_style,
-                    layout: TestLayout::default(),
+                    layout: guide.layout,
                 },
             )
             .await;
         Ok(ConsoleRun {
-            filename: sample.filename,
+            filename: doc.filename,
             run,
             certificate,
         })

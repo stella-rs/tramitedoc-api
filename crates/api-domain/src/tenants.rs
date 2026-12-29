@@ -16,6 +16,8 @@ pub struct Tenant {
     /// User metadata key (or plain claim) with the DNI.
     pub dni_claim: String,
     pub is_active: bool,
+    /// Its `firma` stamps show «| Firma Digital» next to the entity's logo.
+    pub logo_label: bool,
     pub created_at: Micros,
     pub updated_at: Micros,
 }
@@ -56,6 +58,7 @@ pub struct TenantUpdate {
     pub audiences: Option<Vec<String>>,
     pub dni_claim: Option<String>,
     pub is_active: Option<bool>,
+    pub logo_label: Option<bool>,
 }
 
 impl TenantUpdate {

@@ -1,8 +1,8 @@
 //! Client-facing server operations: API key authentication, domain checks, signing and reading documents.
 
 use api_domain::{
-    ApiKey, AuditAction, AuditDetails, NewAuditEntry, SignerIdentity, SigningProfile,
-    StepUpRequired,
+    ApiKey, AuditAction, AuditActor, AuditDetails, AuditEvent, KeyRefusal, NewAuditEntry,
+    NewAuditEvent, ServerCertificate, SignerIdentity, SigningProfile, StepUpRequired,
 };
 use sha2::{Digest, Sha256};
 use td_domain::{DomainError, Result};
@@ -21,13 +21,16 @@ pub struct SignContext {
     /// Verified `X-Signer-Token` user.
     pub signer: Option<SignerIdentity>,
     pub client_ip: Option<String>,
+    /// Key of the server certificate it signs with.
+    pub certificate_key: Option<String>,
 }
 
-/// Why a signature failed: a domain error, or a login that must be renewed first (step-up).
+/// Why a signature failed: a domain error, a login that must be renewed first (step-up) or the certificate's key.
 #[derive(Debug, Clone)]
 pub enum SignError {
     Domain(DomainError),
     StepUp(StepUpRequired),
+    Key(KeyRefusal),
 }
 
 impl std::fmt::Display for SignError {
@@ -35,6 +38,7 @@ impl std::fmt::Display for SignError {
         match self {
             Self::Domain(e) => e.fmt(f),
             Self::StepUp(s) => s.fmt(f),
+            Self::Key(k) => k.fmt(f),
         }
     }
 }
@@ -53,11 +57,18 @@ impl From<StepUpRequired> for SignError {
     }
 }
 
+impl From<KeyRefusal> for SignError {
+    fn from(k: KeyRefusal) -> Self {
+        Self::Key(k)
+    }
+}
+
 impl From<SignError> for DomainError {
     fn from(e: SignError) -> Self {
         match e {
             SignError::Domain(e) => e,
             SignError::StepUp(s) => s.into(),
+            SignError::Key(k) => k.into(),
         }
     }
 }
@@ -148,27 +159,21 @@ impl ServerUseCases {
         ctx: &SignContext,
     ) -> std::result::Result<SignedDocument, SignError> {
         debug_assert_eq!(self.signing.config.storage, Storage::Memory);
-        if key.require_signer && ctx.signer.is_none() {
-            return Err(DomainError::unauthenticated(
-                "Este sistema requiere el usuario firmante (X-Signer-Token de Zitadel)",
-            )
-            .into());
-        }
         let mut o = opts.clone();
         let signing = profile.map(|p| {
             apply_profile(&mut o, kind, p);
             signing_for_level(&self.signing, &p.signature_level)
         });
-        if let Some(png) = self.resolve_logo(key, kind, &o).await {
-            o.logo_content = Some(png);
-        }
-        // A UUID `certificate_id` is a server certificate (the server has no DNIe or OS store).
-        let server_cert = if super::keys::is_uuid(o.certificate_id.trim()) {
-            o.certificate_id = o.certificate_id.trim().to_ascii_lowercase();
-            Some(self.use_server_certificate(ctx, &mut o).await?)
-        } else {
-            self.authorize_pfx(key, &o.pfx_url).await?;
-            None
+        self.apply_logo(key, kind, &mut o).await;
+        let server_cert = match self.authorize_signing(key, ctx, &mut o).await {
+            Ok(cert) => cert,
+            Err(e) => {
+                // Not an attempt yet: the system is about to ask the user for the key.
+                if !matches!(e, SignError::Key(KeyRefusal::Required)) {
+                    self.audit_rejected(key, kind, ctx, &e).await;
+                }
+                return Err(e);
+            }
         };
         let opts = &o;
         let result = signing
@@ -211,6 +216,54 @@ impl ServerUseCases {
             let _ = self.certificates.touch(&c.id).await;
         }
         Ok(result?)
+    }
+
+    /// Everything that may refuse a signature before it starts; the server certificate it will use, if any.
+    async fn authorize_signing(
+        &self,
+        key: &ApiKey,
+        ctx: &SignContext,
+        o: &mut SignOptions,
+    ) -> std::result::Result<Option<ServerCertificate>, SignError> {
+        if key.require_signer && ctx.signer.is_none() {
+            return Err(DomainError::unauthenticated(
+                "Este sistema requiere el usuario firmante (X-Signer-Token de Zitadel)",
+            )
+            .into());
+        }
+        // A UUID `certificate_id` is a server certificate (the server has no DNIe or OS store).
+        if super::keys::is_uuid(o.certificate_id.trim()) {
+            o.certificate_id = o.certificate_id.trim().to_ascii_lowercase();
+            return self.use_server_certificate(ctx, o).await.map(Some);
+        }
+        self.authorize_pfx(key, &o.pfx_url).await?;
+        Ok(None)
+    }
+
+    /// A refused signature is an event: the signature log (1.x) only has the ones that started.
+    async fn audit_rejected(&self, key: &ApiKey, kind: SignKind, ctx: &SignContext, e: &SignError) {
+        let action = match kind {
+            SignKind::Document => AuditAction::SignDocument,
+            SignKind::Membrete => AuditAction::SignMembreteDocument,
+        };
+        let actor = match ctx.signer {
+            Some(_) => AuditActor::Signer,
+            None => AuditActor::System,
+        };
+        self.audit_event(NewAuditEvent {
+            action: action.as_str().into(),
+            event: AuditEvent {
+                actor: Some(actor),
+                ..Default::default()
+            },
+            who: ctx.signer.clone(),
+            api_key_id: Some(key.id.clone()),
+            tenant_id: key.tenant_id.clone(),
+            success: false,
+            error: Some(e.to_string()),
+            client_ip: ctx.client_ip.clone(),
+        })
+        .await;
     }
 
     pub(crate) async fn load(&self, doc: &Document) -> Result<Vec<u8>> {
