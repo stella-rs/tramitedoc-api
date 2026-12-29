@@ -9,10 +9,11 @@ use std::sync::Arc;
 
 use api_application::ServerUseCases;
 use api_domain::{
-    AdminAuthenticator, ApiKeyRepository, AuditLog, DocTypeStampRepository, SecretBox,
-    ServerCertificateRepository, SgdStatusRepository, SgdTemplateRepository, SignSessionStore,
-    SignerAuthenticator, SigningProfileRepository, SystemLogoRepository, TenantLogoRepository,
-    TenantRepository, TenantSampleRepository,
+    AdminAuthenticator, ApiKeyRepository, AuditLog, DocTypeStampRepository, PdfConverter,
+    SecretBox, ServerCertificateRepository, SgdStatusRepository, SgdTemplateRepository,
+    SignSessionStore, SignerAuthenticator, SigningProfileRepository, SystemLogoRepository,
+    TenantLogoRepository, TenantRepository, TenantSampleRepository, TenantUserRepository,
+    TypeTestRepository,
 };
 use td_application::{
     CertificateUseCases, SigningConfig, SigningUseCases, Storage, ValidationUseCases,
@@ -38,6 +39,9 @@ pub struct ApiDeps {
     pub sgd: Arc<dyn SgdStatusRepository>,
     pub sgd_templates: Arc<dyn SgdTemplateRepository>,
     pub stamps: Arc<dyn DocTypeStampRepository>,
+    pub tenant_users: Arc<dyn TenantUserRepository>,
+    pub type_tests: Arc<dyn TypeTestRepository>,
+    pub converter: Arc<dyn PdfConverter>,
     pub admins: Arc<dyn AdminAuthenticator>,
     pub signers: Arc<dyn SignerAuthenticator>,
     pub sessions: Arc<dyn SignSessionStore>,
@@ -119,12 +123,16 @@ pub fn use_cases(settings: &Settings, deps: ApiDeps, agent_version: &str) -> Ser
         sgd: deps.sgd,
         sgd_templates: deps.sgd_templates,
         stamps: deps.stamps,
+        tenant_users: deps.tenant_users,
+        type_tests: deps.type_tests,
+        converter: deps.converter,
         admins: deps.admins,
         signers: deps.signers,
         sessions: deps.sessions,
         session_ttl_secs: settings.redis.session_ttl_secs,
         certificates: deps.certificates,
         vault: deps.vault,
+        key_hasher: Arc::new(api_vault::Argon2Keys::default()),
         max_auth_age_secs: settings.certificates.max_auth_age_secs,
         signing,
         validation,
@@ -132,6 +140,7 @@ pub fn use_cases(settings: &Settings, deps: ApiDeps, agent_version: &str) -> Ser
         pkcs12,
         clock: deps.clock,
         random: Arc::new(td_os::OsRandom),
+        test_ca: Arc::new(api_testca::TestCa),
     }
 }
 

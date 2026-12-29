@@ -18,6 +18,7 @@ pub struct Settings {
     pub certificates: Certificates,
     pub zitadel: Zitadel,
     pub signing: Signing,
+    pub converter: Converter,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -94,6 +95,13 @@ pub struct Zitadel {
     pub signer_audiences: Vec<String>,
     /// User metadata key (or claim) with the signer's DNI.
     pub dni_claim: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Converter {
+    /// Gotenberg base URL (DOCX → PDF); empty = templates can't be test-signed.
+    pub url: String,
+    pub timeout_secs: u64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -205,6 +213,8 @@ fn defaults(
         .set_default("redis.session_ttl_secs", 600)?
         .set_default("certificates.master_key", "")?
         .set_default("certificates.max_auth_age_secs", 3600)?
+        .set_default("converter.url", "")?
+        .set_default("converter.timeout_secs", 30)?
         .set_default("signing.tsl_url", DEFAULT_TSL_URL)?
         .set_default("signing.logo_url", "")?
         .set_default("signing.contact_email", "")?

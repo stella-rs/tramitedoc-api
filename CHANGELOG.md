@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+- **El SGD gestiona los certificados de prueba**: `GET|POST /api/sgd/test-certificates` y `PATCH|DELETE …/{id}` con la
+  API key; son los mismos de la consola y siguen sin firmar documentos reales. **Actualiza la API antes que el SGD.**
+- **El SGD gestiona el PDF de cada tipo y el logo**: `PUT|DELETE /api/sgd/templates/{code}/pdf` y `GET|PUT|DELETE /api/sgd/logos`
+  (logo y «| Firma Digital») con la API key; la consola ve y cambia lo mismo.
+- **PDF del tipo para el SGD**: `GET /api/sgd/templates/{code}/pdf` devuelve el PDF sin firmar con los logos y el rótulo
+  de los sellos, para colocarlos a escala desde el SGD. **Actualiza la API antes que el SGD.**
+- **Las pruebas de un tipo de documento firman donde dice Sellos**: `test-sign` con `doc_type_code` y
+  `POST /api/sgd/templates/{code}/preview` usan la posición del tipo (`doc_type_stamps`) y ya no un perfil de firma.
+  `PUT …/document-types/{code}/guide` solo elige el sello; con `profile_id` → 422. Los perfiles siguen en la API
+  para los sistemas que envían `profile_id`. **Actualiza la consola a la vez.**
+- **Clave por certificado** (esquema `0018`): `certificate_key` al subir, generar o editar un certificado del servidor.
+  Se guarda solo su hash Argon2id y cada firma la pide (`code` `certificate_key_required` / `_invalid` / `_locked`;
+  5 fallos lo bloquean 15 minutos). Obligatoria al generar los de prueba. Los certificados sin clave no cambian.
+  **Actualiza la consola y el SGD a la vez.**
+- **Auditoría completa** (esquema `0017`): además de las firmas, registra cada cambio hecho desde la consola, el SGD o
+  gRPC, las firmas rechazadas antes de empezar, las sesiones DNIe creadas y las firmas de prueba, con quién, sobre qué,
+  desde qué IP y cómo terminó. `GET /api/admin/audit?kind=all` los devuelve, con filtros (`tenant_id`, `action`,
+  `success`, `q`) y `total`; sin `kind` responde como antes.
+- **Generar certificados de prueba**: `POST /api/admin/tenants/{ref}/test-certificates` `{"dni", "certificate_key"}` crea uno (EC P-256,
+  un año) para un usuario del SGD, a nombre de «PRUEBA <nombre>» y de una CA en la que nadie confía. Solo sirve para
+  las pruebas de la consola. Con `replace: true` reemplaza al generado antes.
+- **Usuarios del SGD** (esquema `0016`, tabla `tenant_users`): cada SGD envía con su API key la lista de sus usuarios
+  activos, solo DNI y nombre (`PUT /api/sgd/users`, reemplaza la anterior). La consola la lee en
+  `GET /api/admin/tenants/{ref}/users` y los certificados traen `holder_name`, el usuario con ese DNI.
+- **Un solo logo por entidad**: `PUT`/`DELETE /api/admin/tenants/{ref}/logos` lo guarda (sin su margen transparente) o
+  lo quita para los cinco tipos de sello. Las rutas por tipo siguen igual.
+- **«| Firma Digital» junto al logo** (`logo_label` de la entidad, esquema `0015`): lo dibuja el motor de
+  tramitedoc-agent en los sellos `firma`; también viaja en las sesiones. Requiere la versión del agente que lo trae.
+- **Posición de la firma en los perfiles «SGD · …»**: pasa a la posición por defecto (arriba a la derecha), la que
+  marcan las guías. El esquema `0014` corrige los perfiles que conservan la posición original; los movidos a mano
+  no cambian.
+- **PDF de prueba generado desde la plantilla**: subir uno por tipo es opcional (`PUT …/templates/{code}/pdf`,
+  p. ej. la plantilla con las guías dibujadas) y, si está, se usa en su lugar. `test-sign` acepta
+  `doc_type_code` y `POST /api/sgd/templates/{code}/preview` firma el PDF convertido del DOCX; se guarda
+  hasta que cambie la plantilla. Rutas nuevas: `GET …/templates/{code}/pdf` y
+  `PUT …/document-types/{code}/guide`.
+  - Servicio nuevo `tramitedoc-converter` (`docker/converter`: Gotenberg con LibreOffice y la fuente
+    equivalente a Arial Narrow) y `APP__CONVERTER__URL`. Es interno: no tiene autenticación, no lo publiques.
+    Sin él, las pruebas de las plantillas responden 503 y el resto funciona igual.
+  - La guía pasa del PDF de prueba al tipo (esquema `0013`, tabla `doc_type_guides`): la migración copia
+    las existentes y no borra ningún PDF. `document-types` deja de traer `sample`.
+  - `has_sample` (`GET /api/sgd/templates`) ahora dice si hay un PDF subido o conversor. **Actualiza la consola a la vez.**
+
+- **CORS**: se permite `PUT`. Sin él, la consola web no podía subir logos ni plantillas ni guardar
+  la posición de los sellos («No se pudo contactar la API»).
+
 - **El SGD actualiza plantillas** después de la importación inicial: `PUT /api/sgd/templates/{code}`
   con `base_sha256` (el de la plantilla que descargó) reemplaza la de tramitedoc solo si sigue siendo
   esa versión (200, `source: sgd`); si cambió o no hay plantilla → 409 `La plantilla cambió en

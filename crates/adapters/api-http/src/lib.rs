@@ -23,6 +23,7 @@ mod sessions;
 mod sgd;
 mod sgd_manage;
 mod sgd_templates;
+mod sgd_test_certificates;
 mod signing;
 mod tenant_users;
 mod test_templates;
@@ -77,6 +78,14 @@ pub fn router(server: ServerUseCases, version: impl Into<String>) -> Router {
         .route(
             "/api/sgd/certificates",
             get(sgd::list_certificates).post(sgd::upload_certificate),
+        )
+        .route(
+            "/api/sgd/test-certificates",
+            get(sgd_test_certificates::list).post(sgd_test_certificates::generate),
+        )
+        .route(
+            "/api/sgd/test-certificates/{id}",
+            patch(sgd_test_certificates::update).delete(sgd_test_certificates::delete),
         )
         .route(
             "/api/sgd/certificates/{id}",

@@ -3,6 +3,7 @@
 #[path = "../common.rs"]
 mod common;
 mod console;
+mod placing;
 mod push;
 mod samples;
 mod templates;
@@ -146,10 +147,13 @@ async fn sgd_templates_flow() {
     templates::admin_upload(&mut f).await;
     templates::bootstrap_import(&f).await;
     push::second_push(&f).await;
-    let sample = samples::link_samples(&f).await;
+    samples::link_samples(&f).await;
     samples::pull(&f).await;
     samples::preview(&f).await;
-    console::document_types(&f, &sample).await;
+    samples::test_sign(&f).await;
+    samples::type_pdf(&f).await;
+    placing::type_pdf(&f).await;
+    console::document_types(&f).await;
     console::delete(&f).await;
     templates::sgd_update(&f).await;
 }

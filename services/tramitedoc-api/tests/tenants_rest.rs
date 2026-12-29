@@ -174,6 +174,7 @@ async fn tenant_crud_and_validation() {
             "audiences",
             "dni_claim",
             "is_active",
+            "logo_label",
             "created_at",
             "updated_at"
         ]

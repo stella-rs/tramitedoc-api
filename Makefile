@@ -3,7 +3,7 @@
 # Workspace version, image name and phony targets
 VERSION := $(shell cargo metadata --no-deps --format-version 1 2>/dev/null | sed -n 's/.*"name":"tramitedoc-api","version":"\([^"]*\)".*/\1/p')
 IMAGE ?= tramitedoc-api
-.PHONY: help version setup dev build docker check fmt lint test test-db test-db/docker test-redis db/up db/down agent/rev clean
+.PHONY: help version setup dev build docker check fmt lint test test-db test-db/docker test-redis test-converter db/up db/down agent/rev clean
 
 # Info
 help:
@@ -55,9 +55,13 @@ test-redis:
 	@test -n "$(TD_TEST_REDIS_URL)" || (echo "Falta TD_TEST_REDIS_URL (p. ej. redis://localhost:6380/15)"; exit 1)
 	cargo test -p api-redis --locked
 
-# Development PostgreSQL and Redis (Docker)
+test-converter:
+	@test -n "$(TD_TEST_CONVERTER_URL)" || (echo "Falta TD_TEST_CONVERTER_URL (p. ej. http://localhost:3010)"; exit 1)
+	cargo test -p api-gotenberg --locked
+
+# Development PostgreSQL, Redis and DOCX → PDF converter (Docker)
 db/up:
-	docker compose up -d --wait tramitedoc-db tramitedoc-redis
+	docker compose up -d --wait tramitedoc-db tramitedoc-redis tramitedoc-converter
 
 db/down:
 	docker compose down

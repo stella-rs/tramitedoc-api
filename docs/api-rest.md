@@ -52,7 +52,7 @@ Los secretos (`DATABASE_URL`, credenciales) van en variables de entorno, no en l
 CORS (para la consola web de administración, `tramitedoc-gui`): `server.cors_origins` lista los
 orígenes permitidos, p. ej. `APP__SERVER__CORS_ORIGINS=https://consola.ejemplo.gob.pe,http://localhost:5173`.
 Vacía (por defecto) no agrega cabeceras CORS; `*` permite cualquier origen. Se permiten
-`GET`/`POST`/`PATCH`/`DELETE`/`OPTIONS` con las cabeceras `Authorization` y `Content-Type`, y el
+`GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`OPTIONS` con las cabeceras `Authorization` y `Content-Type`, y el
 navegador puede leer `x-request-id`, `content-disposition`, `x-filename` y `x-pages-stamped`.
 
 Logs: `log.format = "json"` (por defecto) escribe un objeto JSON por línea, al estilo zerolog, con
@@ -626,42 +626,46 @@ Firma una plantilla con un certificado de prueba y valida el resultado (sin audi
 {
   "template": "a4-1p",
   "sample_id": "<uuid>",
+  "doc_type_code": "OFI",
   "profile_id": "<uuid opcional>",
   "stamp_style": "recibido",
   "certificate_id": "<uuid opcional>"
 }
 ```
 
-- **Plantilla**: exactamente uno de `template` (incluida, ver `GET /api/admin/test-templates`) o
-  `sample_id` ([plantilla de la entidad](#plantillas-de-prueba-de-la-entidad)); ninguno o ambos → 422.
+- **Plantilla**: exactamente uno de `template` (incluida, ver `GET /api/admin/test-templates`),
+  `sample_id` ([plantilla de la entidad](#plantillas-de-prueba-de-la-entidad)) o `doc_type_code` (firma
+  el [PDF generado](#pdf-de-la-plantilla-y-guía-del-tipo-admin) desde la plantilla DOCX de ese tipo;
+  404 si no tiene, 503 sin conversor, 422 si el DOCX no se puede convertir); ninguno o varios → 422.
   Una `sample_id` de otra entidad (o con una key sin entidad) → 404 `Plantilla de prueba no encontrada`.
 - **Guía**: `profile_id` (global o de la key; de otra key → 403); sin él, el perfil de la plantilla
-  de la entidad. Sin perfil: `stamp_style` del body o, si falta, el de la plantilla. Estilo
+  de la entidad o la guía del tipo. Sin perfil: `stamp_style` del body o, si falta, el de esa guía. Estilo
   desconocido → 422.
 - **Certificado**: `certificate_id` debe ser un [certificado de prueba](#certificados-de-prueba)
   activo de la entidad de la key (otro, real o desactivado → 403; id mal formado → 422; inexistente
   → 404). Sin él: el certificado de prueba activo más reciente de la entidad; si no tiene, el
-  certificado de prueba incluido (`test/pki/fir.p12`).
+  certificado de prueba incluido (`test/pki/fir.p12`). Si tiene [clave](#clave-del-certificado), va en `certificate_key`.
 - Aplica los [logos](#logos-del-sistema-2x) igual que `/api/sign` (sistema > entidad > servidor).
 
 Respuesta `200` (también cuando la firma falla: `ok: false` y `error`):
 
 ```json
 {
-  "template": "a4-1p", "sample_id": null, "expect": "signed", "profile_id": null,
+  "template": "a4-1p", "sample_id": null, "doc_type_code": null, "expect": "signed", "profile_id": null,
   "stamp_style": "firma", "ok": true, "error": null, "duration_ms": 812, "pages_stamped": 1,
   "filename": "a4-1p.pdf", "pdf_base64": "JVBER…", "validation": { … },
   "certificate": {"id": null, "subject": "…", "source": "builtin"}
 }
 ```
 
-`template` es `null` con `sample_id` (y viceversa); `stamp_style` es el estilo efectivo (`firma`,
+De `template`, `sample_id` y `doc_type_code` solo uno no es `null`; `stamp_style` es el estilo efectivo (`firma`,
 `visto_bueno`, `solo_logo` o `recibido`); `certificate.source` es `builtin` (incluido, `id: null`) o
 `tenant` (certificado de prueba de la entidad).
 
 `GET /api/admin/test-templates` lista las plantillas incluidas (`"source": "builtin"`) y el
-certificado incluido (`certificate`). Con `?tenant={tenant_ref}` agrega al final las plantillas de
-esa entidad (`{"id", "name", "description", "pages", "size_bytes", "expect": "signed", "source":
+certificado incluido (`certificate`). Con `?tenant={tenant_ref}` agrega al final los tipos de
+documento de esa entidad con plantilla DOCX (`"source": "doc_type"`, `id` = código, `pages: null`) y sus
+PDF de prueba sin tipo (`{"id", "name", "description", "pages", "size_bytes", "expect": "signed", "source":
 "tenant", "profile_id", "stamp_style"}`) y llena `tenant_certificates`: `[{"id", "subject",
 "not_after"}]`, sus certificados de prueba activos (sin `?tenant`, `[]`).
 
@@ -693,7 +697,8 @@ se guarda). Las firmas reales se hacen con el agente local del usuario.
 - **Certificado**: `certificate_id` debe ser un [certificado de prueba](#certificados-de-prueba)
   activo de `tenant` (requiere `tenant`, si no → 422; real, de otra entidad o desactivado → 403;
   inexistente → 404). Sin él: el certificado de prueba activo más reciente de la entidad; sin
-  `tenant` o si no tiene, el incluido (`test/pki/fir.p12`).
+  `tenant` o si no tiene, el incluido (`test/pki/fir.p12`). Si tiene [clave](#clave-del-certificado), va en
+  `certificate_key`.
 - **Perfil**: `profile_id` global o de un sistema de `tenant` (otro → 403; inexistente → 404).
   Sin perfil: `stamp_style` (`firma`, `visto_bueno`, `solo_logo`, `recibido`; otro → 422) y los
   valores por defecto de `/api/sign` (`motivo` «Prueba de firma», `page_mode` `all`).
@@ -809,14 +814,14 @@ Requieren el JWT de administrador. `{tenant_ref}` acepta el UUID o el slug.
 | `POST /api/admin/tenants` | `{"name", "issuer", "audiences": [..], "dni_claim"?}` → 201 la entidad |
 | `GET /api/admin/tenants` | `{"tenants": [..], "total"}`, por nombre |
 | `GET /api/admin/tenants/{tenant_ref}` | la entidad; 404 |
-| `PATCH /api/admin/tenants/{tenant_ref}` | `name`, `issuer`, `audiences`, `dni_claim`, `is_active` |
+| `PATCH /api/admin/tenants/{tenant_ref}` | `name`, `issuer`, `audiences`, `dni_claim`, `is_active`, `logo_label` |
 | `DELETE /api/admin/tenants/{tenant_ref}` | 204; 409 si todavía tiene sistemas o certificados (sus logos y plantillas de prueba se borran con ella) |
 
 ```json
 {
   "id": "…", "slug": "…", "name": "GORE Ayacucho",
   "issuer": "https://auth.regionayacucho.gob.pe", "audiences": ["<client id del SGD>"],
-  "dni_claim": "dni", "is_active": true,
+  "dni_claim": "dni", "is_active": true, "logo_label": false,
   "created_at": "…", "updated_at": "…"
 }
 ```
@@ -848,11 +853,18 @@ el de su entidad, al firmar (`/api/sign`, `/api/sign-membrete`, sesiones DNIe, `
 | Método y ruta | Respuesta |
 | --- | --- |
 | `GET /api/admin/tenants/{tenant_ref}/logos` | `200 {"logos": [ … ]}`, en el orden de los tipos |
+| `PUT /api/admin/tenants/{tenant_ref}/logos` | El logo de la institución: el mismo PNG para los cinco tipos, sin su margen transparente. Body `{"png_base64"}`; `200 {"logos": [ … ]}`; 409 si la entidad está desactivada |
+| `DELETE /api/admin/tenants/{tenant_ref}/logos` | Quita los de todos los tipos: 204; 404 si no había |
 | `GET /api/admin/tenants/{tenant_ref}/logos/{kind}` | `200` el logo + `"png_base64"`; 404 |
 | `PUT /api/admin/tenants/{tenant_ref}/logos/{kind}` | Body `{"png_base64"}` (también `data:image/png;base64,…`); `200` el logo; 409 si la entidad está desactivada |
 | `DELETE /api/admin/tenants/{tenant_ref}/logos/{kind}` | 204; 404 |
 
 Tabla `tenant_logos` (esquema `0009`).
+
+**«| Firma Digital» junto al logo**: con `logo_label: true` en la entidad (`PATCH /api/admin/tenants/{tenant_ref}`,
+esquema `0015`), el motor dibuja una barra y «Firma Digital» a la derecha del logo en los sellos `firma` que usan
+el logo de la entidad (no con `logo_url`, un logo propio del sistema ni el del servidor). El sello crece hacia la
+izquierda. En las sesiones viaja como `options.logo_label`; los agentes que no la conocen firman sin el rótulo.
 
 ### Plantillas de prueba de la entidad
 
@@ -885,8 +897,8 @@ Si se borra el perfil, la plantilla queda sin perfil. Tabla `tenant_samples` (es
 `doc_type_code` (esquema `0011`) vincula el PDF a un tipo de documento del
 [catálogo del SGD](#plantillas-del-sgd-2x): debe existir en el catálogo de la entidad (422 `El SGD no
 tiene ese tipo de documento`) y cada tipo tiene a lo sumo un PDF de prueba por entidad (409 `Ese tipo
-ya tiene un PDF de prueba`); `null` lo desvincula. La guía del tipo es la de este PDF (su
-`profile_id` o `stamp_style`).
+ya tiene un PDF de prueba`); `null` lo desvincula. Desde el esquema `0013` la guía es del
+tipo: la del PDF vinculado no se usa.
 
 ### Certificados de prueba
 
@@ -900,6 +912,13 @@ para las pruebas de la consola (`test-sign`) de los sistemas de su entidad:
 - `PATCH … {"is_test": false}` lo convierte en real solo si pasa las comprobaciones de una subida
   normal (vigencia, confianza y revocación).
 - `GET /api/admin/certificates?is_test=true|false` filtra (se combina con `tenant_id`).
+- `POST /api/admin/tenants/{tenant_ref}/test-certificates` `{"dni": "12345678", "certificate_key": "…", "replace"?: false}` (admin) → 201 con el certificado:
+  la API **genera** uno para ese [usuario del SGD](#put-apisgdusers), con el DNI y «PRUEBA <nombre>» como titular
+  (así el sello no pasa por una firma real), válido un año. Lo emite una CA de un solo uso en la que nadie confía, por
+  lo que nunca puede pasar a real. Ni el `.pfx` ni su contraseña salen de la API. 404 si no hay un usuario con ese
+  DNI, 422 si no son 8 dígitos o falta la [clave](#clave-del-certificado), 409 si ya tiene uno de prueba vigente y activo.
+  Con `replace: true` no hay 409: crea el nuevo y borra los **generados** antes para ese usuario en la entidad (los
+  `.pfx` subidos no se tocan).
 
 ---
 
@@ -912,7 +931,7 @@ a tramitedoc y gestiona los certificados de su entidad con su **API key de siste
 - Key inválida, revocada o expirada → 401 `API key inválida o inactiva`.
 - Key sin entidad (legada) → 403 `La credencial no pertenece a una entidad`.
 - Entidad desactivada → 403 `La entidad "<nombre>" está desactivada`.
-- Estas operaciones no se registran en `sign_audit` (la auditoría solo guarda firmas).
+- Los cambios quedan en la [auditoría](#auditoría); los envíos periódicos sin novedades, no.
 
 ### `PUT /api/sgd/status`
 
@@ -957,6 +976,20 @@ Respuesta 200:
 - `certificates`: certificados **reales** (no de prueba) de la entidad: `total`, `active`
   (`is_active`) y `expiring_30d` (activos, aún vigentes, que vencen en los próximos 30 días).
 
+### `PUT /api/sgd/users`
+
+```json
+{ "users": [ { "dni": "12345678", "full_name": "PEREZ GOMEZ JUAN" } ] }
+```
+
+Reemplaza los usuarios de la entidad de la key: agrega, actualiza el nombre y borra los que no vienen (sus
+certificados se conservan). De 1 a 20 000; `dni` de 1 a 20 letras o números, sin repetir; `full_name` hasta 200
+caracteres. 200 `{"total", "changed"}`; 422 si la lista está vacía o no es válida. No da ni quita permiso para
+firmar: eso lo decide el DNI verificado por el Zitadel de la entidad.
+
+`GET /api/admin/tenants/{tenant_ref}/users` (admin) → `{"users": [{"dni", "full_name", "updated_at"}], "total"}`,
+por nombre. `holder_name` de un certificado es el usuario de su entidad con el mismo DNI, o `null`.
+
 ### `GET /api/sgd/certificates`
 
 Certificados reales de la entidad de la key (los de prueba nunca aparecen), del más reciente al más
@@ -964,14 +997,15 @@ antiguo, con el mismo formato que `GET /api/admin/certificates`:
 
 ```json
 { "certificates": [ { "id": "…", "name": "…", "subject": "…", "issuer": "…", "serial": "…",
-  "dni": "…", "not_before": "…", "not_after": "…", "allowed_subjects": [], "tenant_id": "…",
+  "dni": "…", "holder_name": "…", "not_before": "…", "not_after": "…", "allowed_subjects": [], "tenant_id": "…",
   "is_test": false, "is_active": true, "created_at": "…", "last_used_at": null } ], "total": 1 }
 ```
 
 ### `POST /api/sgd/certificates`
 
 ```json
-{ "name": "Firma del Gerente", "pfx_base64": "MIIK…", "password": "…", "allowed_subjects": ["<sub>"] }
+{ "name": "Firma del Gerente", "pfx_base64": "MIIK…", "password": "…", "allowed_subjects": ["<sub>"],
+  "certificate_key": "<clave opcional>" }
 ```
 
 Mismas comprobaciones y cifrado que la subida del administrador (vigencia, cadena de confianza,
@@ -982,13 +1016,22 @@ está vencido o revocado; 409 si ya está registrado; 503 sin `CERT_MASTER_KEY`.
 
 ### `PATCH /api/sgd/certificates/{id}`
 
-`{"name"?, "is_active"?, "allowed_subjects"?}` → el certificado actualizado. Solo esos campos: la
+`{"name"?, "is_active"?, "allowed_subjects"?, "certificate_key"?}` → el certificado actualizado. Solo esos campos: la
 entidad y el tipo no cambian.
 
 ### `DELETE /api/sgd/certificates/{id}` → 204
 
 En `PATCH` y `DELETE`, un certificado de otra entidad, uno de prueba o un id inexistente responden
 igual: 404 `Certificado no encontrado`.
+
+### `/api/sgd/test-certificates` (key de sistema)
+
+Los certificados de prueba de la entidad, los mismos que ve la consola. Van aparte de los reales y nunca firman documentos.
+
+- `GET` → `{"certificates": […], "total"}`, activos o no.
+- `POST` `{"dni", "certificate_key", "replace"?}` → 201: genera uno, como `POST /api/admin/tenants/{ref}/test-certificates`.
+- `PATCH …/{id}` `{"name"?, "is_active"?, "certificate_key"?}` y `DELETE …/{id}` → 204. Uno real, de otra entidad o
+  inexistente → 404 `Certificado no encontrado`.
 
 ### `GET /api/admin/tenants/{tenant_ref}/sgd-status` (admin)
 
@@ -1074,12 +1117,12 @@ Plantillas de los tipos que están en el catálogo (las huérfanas no aparecen),
 ```json
 { "templates": [ { "code": "OFI", "sha256": "…", "size_bytes": 18234, "filename": "Oficio.docx",
   "source": "console", "updated_at": "…", "name": "Oficio",
-  "guide": { "profile_id": "<uuid o null>", "profile_name": "<nombre o null>", "stamp_style": "visto_bueno" },
+  "guide": { "profile_id": null, "profile_name": null, "stamp_style": "visto_bueno" },
   "has_sample": true } ] }
 ```
 
-`guide` es la del PDF de prueba vinculado al tipo (`null` si no hay o no tiene perfil ni estilo);
-`has_sample` dice si el tipo tiene PDF de prueba.
+`guide` es el sello de prueba del tipo (`null`: `firma`; `profile_*` siempre `null`); `has_sample` dice si se puede
+pedir su `preview` (hay un PDF subido o un conversor de DOCX a PDF).
 
 ### `GET /api/sgd/templates/{code}` (key de sistema)
 
@@ -1100,11 +1143,25 @@ desde que el SGD la descargó: descarga la versión actual y vuelve a aplicar el
 nada. `base_sha256` que no es un SHA-256 hex → 422. La comparación y el reemplazo son una sola
 operación: dos actualizaciones simultáneas no se pisan.
 
+### `GET /api/sgd/templates/{code}/pdf` (key de sistema)
+
+El [PDF del tipo](#pdf-de-la-plantilla-y-guía-del-tipo-admin) **sin firmar** y con qué se dibujan sus sellos, para que el SGD
+los coloque a escala sobre él: `{"code", "filename", "pages", "uploaded", "pdf_base64", "logos", "logo_label"}`. `uploaded`: es un PDF subido, no el generado. `logos` va por estilo
+(`{"firma": {"png_base64", "width", "height"}, …}`; el del sistema o, si no tiene, el de la entidad; falta el estilo sin
+logo) y `logo_label` dice si el sello `firma` lleva «| Firma Digital». Mismos errores que `preview`.
+
+`PUT` `{"pdf_base64", "filename?"}` lo sube o reemplaza y `DELETE` (204) vuelve al generado: como las rutas de la consola.
+
+### `GET|PUT|DELETE /api/sgd/logos` (key de sistema)
+
+El logo de la institución y su rótulo, para gestionarlos desde el SGD. `GET` y `PUT` responden `{"logos", "logo_label"}` como
+arriba. `PUT` acepta `png_base64`, `logo_label` o ambos (ninguno → 422); el PNG vale para todos los sellos. `DELETE` → 204 (404 sin logo).
+
 ### `POST /api/sgd/templates/{code}/preview` (key de sistema)
 
-Firma de prueba (sin auditoría) del PDF de prueba vinculado al tipo (404 `Sin PDF de prueba para
-este tipo`), con su guía (perfil, si sigue siendo usable por la entidad; si no, su `stamp_style`),
-el certificado de prueba más reciente de la entidad o el incluido, y los logos del sistema/entidad.
+Firma de prueba (sin auditoría) del [PDF del tipo](#pdf-de-la-plantilla-y-guía-del-tipo-admin): el subido o el generado (404 `Plantilla no
+encontrada`; 503 si el conversor no está configurado o no responde; 422 si no puede leer el DOCX), con el sello de su guía en la posición del tipo,
+el certificado de prueba más reciente de la entidad **sin clave** o el incluido, y los logos del sistema/entidad.
 El cuerpo se ignora. Respuesta 200 como [`test-sign-pdf`](#firmar-un-pdf-subido-con-certificado-de-prueba-post-apiadmintest-sign-pdf):
 `{"ok", "error", "filename", "pdf_base64", "pages_stamped", "stamp_style", "duration_ms",
 "certificate": {"id", "subject", "source": "builtin|tenant"}, "logo_source", "validation"}`.
@@ -1119,7 +1176,6 @@ El cuerpo se ignora. Respuesta 200 como [`test-sign-pdf`](#firmar-un-pdf-subido-
       "template": { "code": "OFI", "sha256": "…", "size_bytes": 18234, "filename": "Oficio.docx",
                     "source": "console", "updated_at": "…" },
       "in_sync": true,
-      "sample": { "id": "…", "name": "Oficio", "doc_type_code": "OFI", "…": "…" },
       "guide": { "profile_id": null, "profile_name": null, "stamp_style": "visto_bueno" } }
   ],
   "orphans": [ { "code": "INF", "sha256": "…", "size_bytes": 9120, "filename": "INF.docx",
@@ -1128,7 +1184,7 @@ El cuerpo se ignora. Respuesta 200 como [`test-sign-pdf`](#firmar-un-pdf-subido-
 }
 ```
 
-- `types`: el catálogo por código; `template`/`sample`/`guide` son `null` si no hay.
+- `types`: el catálogo por código; `template`/`guide` son `null` si no hay.
 - `in_sync`: hay plantilla y su `sha256` es igual a `sgd_template_sha256` (el SGD ya tiene esa versión).
 - `orphans`: plantillas cuyo código ya no está en el catálogo.
 - `catalog_updated_at`: último envío del catálogo (`null` si nunca hubo o está vacío).
@@ -1140,6 +1196,26 @@ El cuerpo se ignora. Respuesta 200 como [`test-sign-pdf`](#firmar-un-pdf-subido-
   tiene ese tipo de documento`.
 - `GET` → los metadatos + `"docx_base64"`; 404 `Plantilla no encontrada`.
 - `DELETE` → 204 (también para huérfanas); 404 `Plantilla no encontrada`.
+
+### PDF de la plantilla y guía del tipo (admin)
+
+Las pruebas de un tipo firman el PDF subido para él (normalmente la plantilla con las guías dibujadas) o,
+si no hay, el generado desde su DOCX.
+
+- `GET /api/admin/tenants/{tenant_ref}/templates/{code}/pdf` → `{"code", "filename", "pages",
+  "docx_sha256", "pdf_base64"}`. Con un PDF subido devuelve ese (`docx_sha256: null`). Si no, la primera vez se convierte con Gotenberg (`converter.url`) y se guarda
+  (tabla `tenant_template_pdfs`, esquema `0013`); se vuelve a convertir cuando cambia la plantilla. Los
+  campos `${…}` salen sin rellenar. 404 `Plantilla no encontrada`; 503 sin conversor o si no responde;
+  422 si no puede leer el DOCX.
+- `PUT …/templates/{code}/pdf` `{"pdf_base64", "filename"?}` → `{"filename", "pages", "size_bytes", "sha256",
+  "updated_at"}` (los mismos datos que `pdf` en `document-types`, `null` si no hay). Sube o reemplaza el PDF
+  del tipo, tenga o no DOCX. 404 tipo fuera del catálogo; 422 no es un PDF o supera 10 MB. Se guarda como
+  plantilla de prueba de la entidad vinculada al tipo. `DELETE` → 204 (vuelve al generado); 404 si no había.
+- `PUT /api/admin/tenants/{tenant_ref}/document-types/{code}/guide` `{"stamp_style"}` →
+  `{"guide": {"profile_id": null, "profile_name": null, "stamp_style"} | null}`. El sello con el que se firman
+  las pruebas del tipo (tabla `doc_type_guides`); `null` = `firma`. Se dibuja en la
+  [posición del tipo para ese sello](#posición-de-los-sellos-por-tipo-2x), o en la posición por defecto si no
+  tiene. Los tipos ya no usan perfiles: con `profile_id` → 422. `stamp_style` conocido (422), tipo del catálogo (404).
 
 ---
 
@@ -1214,7 +1290,35 @@ Pendiente: posición dinámica (ubicar la firma junto a un texto de la plantilla
 
 ## Auditoría
 
-Cada firma queda registrada automáticamente en la tabla `sign_audit`:
+Todo queda en la tabla `sign_audit`: las **firmas** (`kind = signature`) y los demás **eventos** (`kind = event`).
+
+`GET /api/admin/audit` sin `kind` devuelve solo firmas, como la 1.x. Con `kind` añade `total` y admite:
+
+| Parámetro   | Valores                                                                  |
+| ----------- | ------------------------------------------------------------------------ |
+| `kind`      | `signature`, `event` o `all`                                             |
+| `tenant_id` | UUID de la entidad                                                       |
+| `action`    | Una acción exacta                                                        |
+| `success`   | `true` o `false`                                                         |
+| `q`         | Texto en quién, qué, sistema, entidad, error, hash… (sin distinguir mayúsculas) |
+
+### Eventos
+
+Cada escritura REST o de `AdminService` (gRPC): `tenant.*`, `key.*`, `certificate.*`, `template.*`, `stamp.*`,
+`sample.*`, `profile.*`, `users.sync`, `session.create` y `test.sign`; y `sign_document`, `sign_membrete_document` o
+`agent_receipt` cuando se rechazan antes de firmar. Una ruta de escritura sin nombre propio queda como `other`.
+Además de los campos comunes traen:
+
+- `actor`: `{"type": "admin" | "system" | "signer", "sub", "name", "email", "dni"}`; `null` si alguien con sesión pero
+  sin el rol `admin` lo intentó.
+- `target`: `{"type", "id", "name"}`, con el nombre que tenía entonces (se conserva aunque se borre).
+- `detail`: dominio, tipo de sello, archivo…; `fields`: nombres de los campos enviados en un `PATCH`, nunca sus valores.
+- `tenant_id` y `tenant_name` (también en las firmas de un sistema con entidad).
+
+No se registran las lecturas ni validaciones, las peticiones sin credencial válida (401), los envíos periódicos del SGD
+(`status`, `document-types` y `users` sin cambios) ni los inicios de sesión, que lleva Zitadel.
+
+### Firmas
 
 | Campo           | Descripción                                   |
 | --------------- | --------------------------------------------- |
@@ -1242,20 +1346,39 @@ permite y queda en el log).
 
 | Método | Ruta | Quién | Qué |
 | --- | --- | --- | --- |
-| `POST` | `/api/admin/certificates` | admin | `{"name", "pfx": "<base64>", "password", "allowed_subjects": [], "tenant_id"?, "is_test"?}` → 201 |
+| `POST` | `/api/admin/certificates` | admin | `{"name", "pfx": "<base64>", "password", "allowed_subjects": [], "tenant_id"?, "is_test"?, "certificate_key"?}` → 201 |
 | `GET` | `/api/admin/certificates` | admin | `{"certificates": [...], "total"}`; `?tenant_id=` filtra por [entidad](#entidades-2x), `?is_test=` por [prueba](#certificados-de-prueba) |
-| `GET`/`PATCH`/`DELETE` | `/api/admin/certificates/{id}` | admin | `PATCH`: `name`, `allowed_subjects`, `is_active`, `tenant_id`, `is_test` |
+| `GET`/`PATCH`/`DELETE` | `/api/admin/certificates/{id}` | admin | `PATCH`: `name`, `allowed_subjects`, `is_active`, `tenant_id`, `is_test`, `certificate_key` |
 | `GET` | `/api/certificates` | sistema + `X-Signer-Token` | Certificados que ese usuario puede usar |
 
-La respuesta nunca incluye el `.pfx` ni la contraseña. Un usuario puede usar un certificado si es de
+La respuesta nunca incluye el `.pfx`, la contraseña ni la clave (`has_key` dice si tiene). Un usuario puede usar un certificado si es de
 **su misma entidad** y su **DNI es el del certificado** o si su `sub` de Zitadel está en `allowed_subjects` (p. ej. un
 certificado institucional).
 
 Para firmar, el sistema llama a `POST /api/sign` con `"certificate_id": "<uuid>"` (sin `pfx_url`) y
 el `X-Signer-Token` del usuario. Además de lo anterior, el usuario debe haber entrado **con segundo
-factor** (`amr`) hace como máximo `certificates.max_auth_age_secs` (3600 s por defecto). No hay PIN:
-la sesión reciente con segundo factor es la autorización de cada firma. `GET /api/certificates` no
+factor** (`amr`) hace como máximo `certificates.max_auth_age_secs` (3600 s por defecto) y, si el certificado tiene
+[clave](#clave-del-certificado), escribirla. `GET /api/certificates` no
 exige segundo factor (solo lista).
+
+### Clave del certificado
+
+Quien registra o genera un certificado puede protegerlo con una clave (`certificate_key`, de 8 a 128 caracteres;
+obligatoria al generar uno de prueba). La base de datos solo guarda su hash **Argon2id** (19 MiB, 2 pasadas, sal
+aleatoria): no se puede recuperar, solo cambiar con `PATCH`, que también desbloquea el certificado.
+
+Es un control de la API antes de firmar; el cifrado del `.pfx` sigue dependiendo de `CERT_MASTER_KEY`.
+
+Cada firma con él (`/api/sign`, `/api/sign-membrete`, `test-sign`, `test-sign-pdf`) la lleva en `certificate_key`. Se
+comprueba después del segundo factor y de que el certificado sea del usuario. Si no, 403 con `detail` y `code`:
+
+| `code` | Causa | Qué hacer |
+| --- | --- | --- |
+| `certificate_key_required` | Tiene clave y no se envió | Pedirla y repetir |
+| `certificate_key_invalid` | No es correcta; `detail` dice cuántos intentos quedan | Pedirla otra vez |
+| `certificate_key_locked` | 5 incorrectas seguidas | Esperar 15 minutos o que el administrador ponga otra |
+
+El sistema no debe guardar la clave: se pide en cada firma. Los certificados sin clave firman como antes.
 
 ### Reautenticación requerida (step-up, RFC 9470)
 
@@ -1278,7 +1401,7 @@ Content-Type: application/json
 - `max_age` es `certificates.max_auth_age_secs`.
 - `error_description` repite el `detail` en ASCII (sin tildes, comillas escapadas), porque
   RFC 6750 no admite otros caracteres en esa cabecera; el texto para mostrar es `detail`.
-- Los demás 403 (certificado ajeno, desactivado, vencido, revocado…) no llevan `code` ni
+- Salvo los de la [clave](#clave-del-certificado), los demás 403 (certificado ajeno, desactivado, vencido, revocado…) no llevan `code` ni
   `WWW-Authenticate`: iniciar sesión otra vez no los resuelve.
 
 Qué debe hacer el sistema (p. ej. el SGD) ante `mfa_required` o `reauth_required`:

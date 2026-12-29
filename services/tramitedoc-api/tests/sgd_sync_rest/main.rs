@@ -4,6 +4,7 @@ mod certificates;
 #[path = "../common.rs"]
 mod common;
 mod status;
+mod users;
 
 use std::sync::Arc;
 

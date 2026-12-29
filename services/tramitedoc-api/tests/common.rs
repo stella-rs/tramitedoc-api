@@ -8,7 +8,7 @@ use api_application::ServerUseCases;
 use api_application::memory::{
     MemoryAudit, MemoryCertificates, MemoryDocTypeStamps, MemoryKeys, MemoryLogos, MemoryProfiles,
     MemorySamples, MemorySessions, MemorySgdStatus, MemorySgdTemplates, MemoryTenantLogos,
-    MemoryTenants, StaticSigners,
+    MemoryTenantUsers, MemoryTenants, MemoryTypeTests, StaticConverter, StaticSigners,
 };
 use api_domain::{Admin, AdminAuthenticator, SignerIdentity};
 use td_domain::model::{MachineInfo, TrustedIssuers};
@@ -33,6 +33,8 @@ impl AdminAuthenticator for FakeAdmins {
             match token {
                 "admin-token" => Ok(Admin {
                     subject: "admin-1".into(),
+                    name: "Admin Uno".into(),
+                    email: "admin@gra.pe".into(),
                 }),
                 "user-token" => Err(DomainError::forbidden("Se requiere rol admin")),
                 "expired-token" => Err(DomainError::unauthenticated("Token expirado")),
@@ -195,6 +197,12 @@ pub fn test_server(keys: Arc<MemoryKeys>) -> ServerUseCases {
         sgd: Arc::new(MemorySgdStatus::default()),
         sgd_templates: Arc::new(MemorySgdTemplates::default()),
         stamps: Arc::new(MemoryDocTypeStamps::default()),
+        tenant_users: Arc::new(MemoryTenantUsers::default()),
+        type_tests: Arc::new(MemoryTypeTests::default()),
+        converter: Arc::new(StaticConverter {
+            pdf: std::fs::read(repo_root().join("test/pdf/a4-3p.pdf")).unwrap(),
+            ..Default::default()
+        }),
         admins: Arc::new(FakeAdmins),
         signers: Arc::new(test_signers()),
         sessions: Arc::new(MemorySessions::default()),
